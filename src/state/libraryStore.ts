@@ -30,7 +30,7 @@ export interface LibraryVideo {
 declare global {
   interface Window {
     AnkyloAndroid?: {
-      installApk: (path: string) => boolean;
+      installApk: (path: string) => boolean | string;
       toggleOrientation?: () => string;
       hasMediaPermission?: () => boolean;
       requestMediaPermission?: () => void;

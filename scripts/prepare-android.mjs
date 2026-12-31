@@ -464,14 +464,14 @@ class MainActivity : TauriActivity() {
     }
 
     @JavascriptInterface
-    fun installApk(rawPath: String): Boolean {
+    fun installApk(rawPath: String): String {
       return try {
         val candidate = File(rawPath)
         val apkFile = when {
           candidate.exists() -> candidate
           File(cacheDir, "update/" + candidate.name).exists() -> File(cacheDir, "update/" + candidate.name)
           File(filesDir, "updates/" + candidate.name).exists() -> File(filesDir, "updates/" + candidate.name)
-          else -> return false
+          else -> return "FILE_NOT_FOUND:" + rawPath
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
@@ -480,7 +480,7 @@ class MainActivity : TauriActivity() {
             Uri.parse("package:$packageName")
           ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
           runOnUiThread { startActivity(settingsIntent) }
-          return false
+          return "PERMISSION_REQUIRED"
         }
 
         val apkUri = FileProvider.getUriForFile(
@@ -492,11 +492,17 @@ class MainActivity : TauriActivity() {
           setDataAndType(apkUri, "application/vnd.android.package-archive")
           addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runOnUiThread { startActivity(installIntent) }
-        true
+        runOnUiThread {
+          try {
+            startActivity(installIntent)
+          } catch (e: Exception) {
+            Log.e("Ankylo", "startActivity installIntent failed", e)
+          }
+        }
+        "OK"
       } catch (e: Exception) {
         Log.e("Ankylo", "installApk failed", e)
-        false
+        "ERROR:" + (e.message ?: e.javaClass.simpleName)
       }
     }
   }

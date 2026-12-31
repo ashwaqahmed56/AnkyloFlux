@@ -47,6 +47,28 @@ interface UpdaterState {
 
 let listenerBound = false;
 
+function runAndroidInstall(path: string): void {
+  const res = window.AnkyloAndroid?.installApk(path);
+  if (res === true || res === 'OK') return;
+  if (res === undefined) {
+    useToastStore
+      .getState()
+      .push('This APK lacks the installer bridge — install latest APK from GitHub once', 'close');
+    return;
+  }
+  if (res === 'PERMISSION_REQUIRED' || res === false) {
+    useToastStore
+      .getState()
+      .push('Enable "Install unknown apps" for Ankylo, then reopen & tap Install now', 'download');
+    return;
+  }
+  if (res.startsWith('FILE_NOT_FOUND:')) {
+    useToastStore.getState().push(`APK file missing: ${res.slice(15)}`, 'close');
+    return;
+  }
+  useToastStore.getState().push(`Installer error: ${res.replace(/^ERROR:/, '')}`, 'close');
+}
+
 export const useUpdaterStore = create<UpdaterState>((set, get) => ({
   checking: false,
   installing: false,
@@ -129,12 +151,7 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
           percent: 100,
           statusText: 'APK downloaded — tap Install now',
         });
-        const launched = window.AnkyloAndroid?.installApk(path) ?? false;
-        if (!launched) {
-          useToastStore
-            .getState()
-            .push('Allow "Install unknown apps" for Ankylo, then tap Install now', 'download');
-        }
+        runAndroidInstall(path);
       } else {
         useToastStore.getState().push('Restarting to install update…', 'check');
       }
@@ -148,12 +165,7 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
   triggerInstall: () => {
     const path = get().downloadedPath;
     if (!path) return;
-    const launched = window.AnkyloAndroid?.installApk(path) ?? false;
-    if (!launched) {
-      useToastStore
-        .getState()
-        .push('Allow "Install unknown apps" for Ankylo, then tap Install now', 'download');
-    }
+    runAndroidInstall(path);
   },
 
   dismiss: () => set({ dismissed: true }),
