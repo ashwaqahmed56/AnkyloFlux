@@ -154,19 +154,16 @@ pub fn mpv_set_aspect(state: State<'_, Arc<MpvEngine>>, mode: String) {
             state.set_property("panscan", "0.0");
             state.set_property("keepaspect", "no");
             state.set_property("video-aspect-override", "no");
-            state.set_property("video-aspect-mode", "container");
         }
         "fill" => {
             state.set_property("panscan", "1.0");
             state.set_property("keepaspect", "yes");
             state.set_property("video-aspect-override", "no");
-            state.set_property("video-aspect-mode", "container");
         }
         "auto" => {
             state.set_property("panscan", "0.0");
             state.set_property("keepaspect", "yes");
             state.set_property("video-aspect-override", "no");
-            state.set_property("video-aspect-mode", "container");
         }
         "16:9" | "4:3" | "1:1" => {
             state.set_property("panscan", "0.0");

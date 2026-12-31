@@ -176,6 +176,9 @@ mod win32 {
                 return;
             }
             unsafe {
+                // HWND_TOP (null) without SWP_NOZORDER is required so the native
+                // mpv surface stays above WebView2's child window instead of
+                // being hidden behind its opaque background.
                 SetWindowPos(
                     self.hwnd as HWND,
                     std::ptr::null_mut(),
@@ -183,7 +186,7 @@ mod win32 {
                     y,
                     w,
                     h,
-                    SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                    SWP_NOACTIVATE | SWP_SHOWWINDOW,
                 );
             }
         }
