@@ -2,10 +2,36 @@ import { useEffect, useState } from 'react';
 import { NamedIcon } from '../icons';
 import { formatDelay, formatTime } from '../utils/format';
 import { usePlayerStore } from '../state/playerStore';
+import { useLibraryStore } from '../state/libraryStore';
 import type { AspectMode, EngineTrack } from '../engine/types';
 import { SeekBar } from './SeekBar';
 import { LabeledSlider, Slider } from './Slider';
 import { browseSubtitleAndLoad } from '../state/openFile';
+
+async function toggleScreenOrientation(): Promise<void> {
+  if (window.AnkyloAndroid?.toggleOrientation) {
+    const mode = window.AnkyloAndroid.toggleOrientation();
+    usePlayerStore
+      .getState()
+      .showCenter('rotate', mode === 'landscape' ? 'Landscape' : 'Portrait');
+    return;
+  }
+  const so = screen.orientation as ScreenOrientation & {
+    lock?: (orientation: string) => Promise<void>;
+    unlock?: () => void;
+  };
+  try {
+    if (so?.type?.startsWith('landscape')) {
+      so.unlock?.();
+      usePlayerStore.getState().showCenter('rotate', 'Portrait');
+    } else if (so?.lock) {
+      await so.lock('landscape');
+      usePlayerStore.getState().showCenter('rotate', 'Landscape');
+    }
+  } catch {
+    usePlayerStore.getState().showCenter('rotate', 'Rotate phone');
+  }
+}
 
 export function ControlsBar() {
   const hasMedia = usePlayerStore((s) => s.hasMedia);
@@ -30,7 +56,56 @@ export function ControlsBar() {
       {hasMedia ? (
         <div className="on-media ui-glass mx-auto max-w-[1440px] rounded-2xl border border-line px-3 pb-2 pt-1.5 sm:px-3.5">
           <SeekBar />
-          <div className="mt-1 flex items-center gap-0.5 overflow-x-auto no-select">
+          {/* Mobile portrait: clean, uncluttered row */}
+          <div className="mt-1 flex items-center gap-1 sm:hidden">
+            <Btn
+              icon={playing ? 'pause' : 'play'}
+              label={playing ? 'Pause' : 'Play'}
+              size={22}
+              onClick={() => usePlayerStore.getState().togglePlay()}
+              prominent
+            />
+            <Btn
+              icon="back10"
+              label="Back 10s"
+              size={18}
+              onClick={() => usePlayerStore.getState().seekBy(-10)}
+            />
+            <Btn
+              icon="forward10"
+              label="Forward 10s"
+              size={18}
+              onClick={() => usePlayerStore.getState().seekBy(10)}
+            />
+            <MobileTimeDisplay />
+            <div className="flex-1" />
+            <Btn
+              icon="rotate"
+              label="Rotate screen"
+              size={18}
+              onClick={() => void toggleScreenOrientation()}
+            />
+            <Btn
+              icon="folder"
+              label="Folders"
+              size={18}
+              onClick={() => void useLibraryStore.getState().openLibrary()}
+            />
+            <Btn
+              icon="dots"
+              label="More options"
+              size={18}
+              onClick={() =>
+                usePlayerStore
+                  .getState()
+                  .setMenu(usePlayerStore.getState().menu === 'more' ? null : 'more')
+              }
+              active={usePlayerStore.getState().menu === 'more'}
+            />
+          </div>
+
+          {/* Desktop & landscape: full toolbar */}
+          <div className="mt-1 hidden items-center gap-0.5 sm:flex">
             <Btn
               icon={playing ? 'pause' : 'play'}
               label={playing ? 'Pause (Space)' : 'Play (Space)'}
@@ -56,7 +131,13 @@ export function ControlsBar() {
             <SpeedButton />
             <SubButton />
             <AudioButton />
-<AspectButton />
+            <AspectButton />
+            <Btn
+              icon="rotate"
+              label="Rotate screen"
+              size={18}
+              onClick={() => void toggleScreenOrientation()}
+            />
             <Btn
               icon="loop"
               label={repeat ? 'Repeat on - click to stop' : 'Repeat video (R)'}
@@ -125,6 +206,7 @@ function ActiveMenu() {
         {menu === 'audio' ? <AudioMenu /> : null}
         {menu === 'sub' ? <SubMenu /> : null}
         {menu === 'aspect' ? <AspectMenu /> : null}
+        {menu === 'more' ? <MoreMenu /> : null}
       </div>
     </>
   );
@@ -182,6 +264,98 @@ function VolumeControl() {
           label="Volume"
         />
       </div>
+    </div>
+  );
+}
+
+function MobileTimeDisplay() {
+  const time = usePlayerStore((s) => s.time);
+  const duration = usePlayerStore((s) => s.duration);
+  return (
+    <div className="ml-1 flex items-center gap-1">
+      <span className="mono-time text-[11px] text-ink">{formatTime(time)}</span>
+      <span className="text-[10px] text-faint">/</span>
+      <span className="mono-time text-[11px] text-muted">{formatTime(duration)}</span>
+    </div>
+  );
+}
+
+function MoreMenu() {
+  const setMenu = usePlayerStore((s) => s.setMenu);
+  const repeat = usePlayerStore((s) => s.repeat);
+  const speed = usePlayerStore((s) => s.speed);
+  const muted = usePlayerStore((s) => s.muted);
+  const fullscreen = usePlayerStore((s) => s.fullscreen);
+  return (
+    <div>
+      <SectionLabel>Playback</SectionLabel>
+      <MenuRow
+        icon="speed"
+        label="Speed"
+        hint={`${Number.isInteger(speed) ? speed.toFixed(1) : speed.toFixed(2)}×`}
+        onClick={() => setMenu('speed')}
+      />
+      <MenuRow icon="subtitle" label="Subtitles" onClick={() => setMenu('sub')} />
+      <MenuRow icon="audioTrack" label="Audio track" onClick={() => setMenu('audio')} />
+      <MenuRow icon="aspect" label="Aspect & Zoom" onClick={() => setMenu('aspect')} />
+      <MenuRow
+        icon="loop"
+        label={repeat ? 'Repeat: On' : 'Repeat: Off'}
+        active={repeat}
+        onClick={() => {
+          usePlayerStore.getState().toggleRepeat();
+          setMenu(null);
+        }}
+      />
+      <MenuRow
+        icon={muted ? 'volumeMute' : 'volumeHigh'}
+        label={muted ? 'Unmute' : 'Mute'}
+        onClick={() => {
+          usePlayerStore.getState().toggleMute();
+          setMenu(null);
+        }}
+      />
+      <SectionLabel>Tools</SectionLabel>
+      <MenuRow
+        icon="adjust"
+        label="Adjustments"
+        onClick={() => {
+          usePlayerStore.getState().setAdjustmentsOpen(true);
+          setMenu(null);
+        }}
+      />
+      <MenuRow
+        icon="playlist"
+        label="Playlist"
+        onClick={() => {
+          usePlayerStore.getState().setPlaylistOpen(true);
+          setMenu(null);
+        }}
+      />
+      <MenuRow
+        icon="info"
+        label="Media info"
+        onClick={() => {
+          usePlayerStore.getState().setInfoOpen(true);
+          setMenu(null);
+        }}
+      />
+      <MenuRow
+        icon="rotate"
+        label="Rotate screen"
+        onClick={() => {
+          void toggleScreenOrientation();
+          setMenu(null);
+        }}
+      />
+      <MenuRow
+        icon={fullscreen ? 'fullscreenExit' : 'fullscreen'}
+        label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+        onClick={() => {
+          usePlayerStore.getState().toggleFullscreen();
+          setMenu(null);
+        }}
+      />
     </div>
   );
 }

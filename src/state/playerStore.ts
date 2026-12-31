@@ -21,7 +21,7 @@ export interface CenterNotice {
   ts: number;
 }
 
-export type MenuKind = 'speed' | 'audio' | 'sub' | 'aspect' | null;
+export type MenuKind = 'speed' | 'audio' | 'sub' | 'aspect' | 'more' | null;
 
 export interface DownloadState {
   active: boolean;

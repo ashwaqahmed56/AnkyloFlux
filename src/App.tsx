@@ -22,6 +22,8 @@ import { MiniPlayer } from './components/MiniPlayer';
 import { Toasts } from './components/Toasts';
 import { DownloadBar } from './components/DownloadBar';
 import { UpdateBanner } from './components/UpdateBanner';
+import { LibraryView } from './components/LibraryView';
+import { useLibraryStore } from './state/libraryStore';
 import { useUpdaterStore } from './state/updaterStore';
 
 export default function App() {
@@ -140,10 +142,16 @@ export default function App() {
     const st = useSettingsStore.getState();
     engine.setSpeed(st.defaultSpeed);
     s.applySubStyle();
+    const onPerm = () => void useLibraryStore.getState().refresh();
+    window.addEventListener('ankylo-media-permission', onPerm);
     if (isTauriApp) {
       const t = window.setTimeout(() => void useUpdaterStore.getState().check(true), 3000);
-      return () => window.clearTimeout(t);
+      return () => {
+        window.clearTimeout(t);
+        window.removeEventListener('ankylo-media-permission', onPerm);
+      };
     }
+    return () => window.removeEventListener('ankylo-media-permission', onPerm);
   }, []);
 
   return (
@@ -169,6 +177,7 @@ export default function App() {
       <SettingsDialog />
       <AboutDialog />
       <UrlDialog />
+      <LibraryView />
       <UpdateBanner />
       <Toasts />
     </div>

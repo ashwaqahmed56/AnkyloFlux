@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { usePlayerStore } from '../state/playerStore';
+import { useLibraryStore } from '../state/libraryStore';
 import { useToastStore } from '../state/toastStore';
 import { getActions, keyEventToString } from '../state/actions';
 
@@ -26,6 +27,15 @@ function handleBackNavigation(): boolean {
   if (s.adjustmentsOpen) { s.setAdjustmentsOpen(false); return true; }
   if (s.infoOpen) { s.setInfoOpen(false); return true; }
   if (s.playlistOpen) { s.setPlaylistOpen(false); return true; }
+  const lib = useLibraryStore.getState();
+  if (lib.open) {
+    if (lib.view === 'videos' && lib.selectedFolder) {
+      lib.backToFolders();
+    } else {
+      lib.closeLibrary();
+    }
+    return true;
+  }
   if (document.fullscreenElement) { s.toggleFullscreen(); return true; }
   if (s.mini) { s.toggleMini(); return true; }
   if (s.hasMedia) { s.closeMedia(); return true; }

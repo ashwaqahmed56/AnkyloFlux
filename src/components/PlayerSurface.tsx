@@ -5,7 +5,8 @@ import { usePlaylistStore } from '../state/playlistStore';
 import { useSettingsStore } from '../state/settingsStore';
 import { clamp } from '../utils/format';
 import { NamedIcon } from '../icons';
-import { browseAndOpen, browseFolderAndOpen, openRecent } from '../state/openFile';
+import { browseAndOpen, openRecent } from '../state/openFile';
+import { useLibraryStore } from '../state/libraryStore';
 
 interface DoubleTapNotice {
   side: 'left' | 'right';
@@ -433,7 +434,7 @@ function EmptyState() {
             <NamedIcon name="open" size={15} />
             Open file
           </button>
-          <button onClick={() => void browseFolderAndOpen()} className="ui-btn-soft">
+          <button onClick={() => void useLibraryStore.getState().openLibrary()} className="ui-btn-soft">
             <NamedIcon name="folder" size={15} />
             Open folder
           </button>
@@ -471,7 +472,7 @@ function EmptyState() {
           </div>
         ) : null}
 
-        <div className="anim-fade-up anim-delay-4 mt-8 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[10px] text-faint">
+        <div className="anim-fade-up anim-delay-4 mt-8 hidden flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[10px] text-faint sm:flex">
           {[
             ['Space', 'Play'],
             ['← →', 'Seek'],
@@ -487,6 +488,13 @@ function EmptyState() {
               <span>{label}</span>
             </span>
           ))}
+        </div>
+        <div className="anim-fade-up anim-delay-4 mt-7 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] text-faint sm:hidden">
+          <span>Tap play/pause</span>
+          <span>•</span>
+          <span>Double-tap seek</span>
+          <span>•</span>
+          <span>Pinch zoom</span>
         </div>
       </div>
     </div>

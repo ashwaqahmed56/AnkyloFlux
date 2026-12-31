@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { usePlaylistStore } from '../state/playlistStore';
 import { usePlayerStore } from '../state/playerStore';
-import { browseAndOpen, browseFolderAndOpen, openRecent } from '../state/openFile';
+import { browseAndOpen, openRecent } from '../state/openFile';
+import { useLibraryStore } from '../state/libraryStore';
 import { NamedIcon } from '../icons';
 import { Panel } from './Panel';
 
@@ -32,7 +33,7 @@ export function PlaylistPanel() {
           <NamedIcon name="plus" size={13} /> Add
         </button>
         <button
-          onClick={() => void browseFolderAndOpen()}
+          onClick={() => void useLibraryStore.getState().openLibrary()}
           className="ui-segment ui-segment-idle flex flex-1 items-center justify-center gap-1.5 py-1.5"
         >
           <NamedIcon name="folder" size={13} /> Folder

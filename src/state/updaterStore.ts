@@ -3,14 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { isTauriApp } from '../engine';
 import { useToastStore } from './toastStore';
-
-declare global {
-  interface Window {
-    AnkyloAndroid?: {
-      installApk: (path: string) => boolean;
-    };
-  }
-}
+import './libraryStore';
 
 export interface UpdateInfo {
   available: boolean;

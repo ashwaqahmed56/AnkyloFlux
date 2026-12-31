@@ -92,7 +92,7 @@ if (fs.existsSync(androidMain)) {
     console.log('libmpv.so already staged in jniLibs/arm64-v8a');
   }
 
-  // 4. Patch AndroidManifest.xml with permissions, cleartext HTTP (IPTV), and PiP support
+  // 4. Patch AndroidManifest.xml with permissions, cleartext HTTP (IPTV & local range server), PiP, FileProvider
   if (fs.existsSync(manifestPath)) {
     let manifest = fs.readFileSync(manifestPath, 'utf8');
     const perms = [
@@ -157,35 +157,312 @@ if (fs.existsSync(androidMain)) {
   //    - System bar safe-area insets (never overlaps status bar, cutout, or gesture bar)
   //    - Dark status/navigation bars
   //    - Smart back button (delegates to JS hierarchy before exiting on double-back)
-  //    - WebView mixed-content + media autoplay tuning for IPTV streams
+  //    - Orientation toggle bridge (landscape / portrait)
+  //    - MediaStore folder/video listing + localhost HTTP Range server (instant seeking!)
+  //    - FileProvider APK package installer bridge
   const kotlinDir = path.join(androidMain, 'java', 'dev', 'ankylo', 'player');
   fs.mkdirSync(kotlinDir, { recursive: true });
   const mainActivityPath = path.join(kotlinDir, 'MainActivity.kt');
   const mainActivityKt = `package dev.ankylo.player
 
+import android.Manifest
+import android.content.ContentUris
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.provider.Settings
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
 import java.io.File
+import java.io.FileInputStream
+import java.io.InputStreamReader
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.Executors
 
 class MainActivity : TauriActivity() {
   private var configuredWebView = false
+  private var mediaServer: LocalMediaServer? = null
+  private var mediaPort: Int = 0
+  private var isForcedLandscape = false
+
+  companion object {
+    private const val REQ_MEDIA_PERMS = 4001
+  }
+
+  private fun requiredMediaPerms(): Array<String> {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      arrayOf(Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_AUDIO)
+    } else {
+      arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
+  }
+
+  private fun checkMediaPerm(): Boolean {
+    return requiredMediaPerms().any {
+      ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
+    }
+  }
+
+  inner class LocalMediaServer {
+    private val server = ServerSocket(0, 32, InetAddress.getByName("127.0.0.1"))
+    private val pool = Executors.newCachedThreadPool()
+    @Volatile private var running = true
+    val port: Int get() = server.localPort
+
+    fun start() {
+      pool.execute {
+        while (running) {
+          try {
+            val socket = server.accept()
+            pool.execute { handleClient(socket) }
+          } catch (_: Exception) {
+            if (!running) break
+          }
+        }
+      }
+    }
+
+    fun stop() {
+      running = false
+      try { server.close() } catch (_: Exception) {}
+      pool.shutdownNow()
+    }
+
+    private fun handleClient(socket: Socket) {
+      socket.use { sock ->
+        try {
+          val reader = BufferedReader(InputStreamReader(sock.getInputStream()))
+          val requestLine = reader.readLine() ?: return
+          var rangeHeader: String? = null
+          while (true) {
+            val line = reader.readLine() ?: break
+            if (line.isEmpty()) break
+            if (line.lowercase().startsWith("range:")) {
+              rangeHeader = line.substring(6).trim()
+            }
+          }
+
+          val parts = requestLine.split(" ")
+          if (parts.size < 2) return
+          val path = parts[1].substringBefore("?")
+          if (!path.startsWith("/video/")) {
+            val out = sock.getOutputStream()
+            out.write("HTTP/1.1 404 Not Found\\r\\nContent-Length: 0\\r\\n\\r\\n".toByteArray())
+            return
+          }
+
+          val idStr = path.removePrefix("/video/")
+          val mediaId = idStr.toLongOrNull() ?: return
+          val contentUri = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, mediaId)
+          val mime = contentResolver.getType(contentUri) ?: "video/mp4"
+
+          val afd = contentResolver.openAssetFileDescriptor(contentUri, "r") ?: return
+          afd.use { descriptor ->
+            val fileSize = descriptor.length
+            var start = 0L
+            var end = if (fileSize > 0) fileSize - 1 else 0L
+            var isPartial = false
+
+            if (rangeHeader != null && rangeHeader.startsWith("bytes=") && fileSize > 0) {
+              val spec = rangeHeader.removePrefix("bytes=").substringBefore(",")
+              val bounds = spec.split("-")
+              val s = bounds.getOrNull(0)?.toLongOrNull()
+              val e = bounds.getOrNull(1)?.toLongOrNull()
+              if (s != null) {
+                start = s.coerceIn(0, fileSize - 1)
+                end = if (e != null) e.coerceIn(start, fileSize - 1) else fileSize - 1
+                isPartial = true
+              } else if (e != null) {
+                start = (fileSize - e).coerceAtLeast(0)
+                end = fileSize - 1
+                isPartial = true
+              }
+            }
+
+            val contentLength = if (fileSize > 0) (end - start + 1) else -1L
+            val out = sock.getOutputStream()
+            val header = StringBuilder()
+            header.append(if (isPartial) "HTTP/1.1 206 Partial Content\\r\\n" else "HTTP/1.1 200 OK\\r\\n")
+            header.append("Content-Type: $mime\\r\\n")
+            header.append("Accept-Ranges: bytes\\r\\n")
+            header.append("Access-Control-Allow-Origin: *\\r\\n")
+            header.append("Connection: close\\r\\n")
+            if (isPartial && fileSize > 0) {
+              header.append("Content-Range: bytes $start-$end/$fileSize\\r\\n")
+            }
+            if (contentLength >= 0) {
+              header.append("Content-Length: $contentLength\\r\\n")
+            }
+            header.append("\\r\\n")
+            out.write(header.toString().toByteArray())
+            out.flush()
+
+            FileInputStream(descriptor.fileDescriptor).use { fis ->
+              if (start > 0) {
+                var remaining = start
+                while (remaining > 0) {
+                  val skipped = fis.skip(remaining)
+                  if (skipped <= 0) break
+                  remaining -= skipped
+                }
+              }
+              val buf = ByteArray(64 * 1024)
+              var left = if (contentLength >= 0) contentLength else Long.MAX_VALUE
+              while (left > 0) {
+                val toRead = minOf(buf.size.toLong(), left).toInt()
+                val n = fis.read(buf, 0, toRead)
+                if (n <= 0) break
+                out.write(buf, 0, n)
+                if (contentLength >= 0) left -= n.toLong()
+              }
+              out.flush()
+            }
+          }
+        } catch (_: Exception) {
+          // Client disconnected mid-seek — normal for HTML5 video streaming.
+        }
+      }
+    }
+  }
+
+  private fun queryVideos(bucketFilter: String?): JSONArray {
+    val arr = JSONArray()
+    if (!checkMediaPerm()) return arr
+    val projection = arrayOf(
+      MediaStore.Video.Media._ID,
+      MediaStore.Video.Media.DISPLAY_NAME,
+      MediaStore.Video.Media.BUCKET_ID,
+      MediaStore.Video.Media.BUCKET_DISPLAY_NAME,
+      MediaStore.Video.Media.DURATION,
+      MediaStore.Video.Media.SIZE,
+      MediaStore.Video.Media.WIDTH,
+      MediaStore.Video.Media.HEIGHT
+    )
+    val selection = if (bucketFilter != null) "\${MediaStore.Video.Media.BUCKET_ID} = ?" else null
+    val selectionArgs = if (bucketFilter != null) arrayOf(bucketFilter) else null
+    val sortOrder = "\${MediaStore.Video.Media.DATE_MODIFIED} DESC"
+
+    contentResolver.query(
+      MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+      projection,
+      selection,
+      selectionArgs,
+      sortOrder
+    )?.use { cursor ->
+      val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+      val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
+      val bIdCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.BUCKET_ID)
+      val bNameCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
+      val durCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
+      val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE)
+      val wCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.WIDTH)
+      val hCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.HEIGHT)
+
+      while (cursor.moveToNext()) {
+        val id = cursor.getLong(idCol)
+        val obj = JSONObject().apply {
+          put("id", id.toString())
+          put("title", cursor.getString(nameCol) ?: "Video")
+          put("folderId", cursor.getString(bIdCol) ?: "root")
+          put("folderName", cursor.getString(bNameCol) ?: "Internal Storage")
+          put("durationSec", (cursor.getLong(durCol) / 1000.0))
+          put("sizeBytes", cursor.getLong(sizeCol))
+          put("width", cursor.getInt(wCol))
+          put("height", cursor.getInt(hCol))
+          put("url", "http://127.0.0.1:$mediaPort/video/$id")
+        }
+        arr.put(obj)
+      }
+    }
+    return arr
+  }
 
   inner class AnkyloAndroidBridge {
+    @JavascriptInterface
+    fun hasMediaPermission(): Boolean = checkMediaPerm()
+
+    @JavascriptInterface
+    fun requestMediaPermission() {
+      runOnUiThread {
+        ActivityCompat.requestPermissions(this@MainActivity, requiredMediaPerms(), REQ_MEDIA_PERMS)
+      }
+    }
+
+    @JavascriptInterface
+    fun listMediaFolders(): String {
+      val map = linkedMapOf<String, Pair<String, Int>>()
+      val videos = queryVideos(null)
+      for (i in 0 until videos.length()) {
+        val v = videos.getJSONObject(i)
+        val fid = v.optString("folderId", "root")
+        val fname = v.optString("folderName", "Internal Storage")
+        val cur = map[fid]
+        if (cur == null) map[fid] = Pair(fname, 1)
+        else map[fid] = Pair(cur.first, cur.second + 1)
+      }
+      val out = JSONArray()
+      map.entries.sortedBy { it.value.first.lowercase() }.forEach { (id, info) ->
+        out.put(JSONObject().apply {
+          put("id", id)
+          put("name", info.first)
+          put("count", info.second)
+        })
+      }
+      return out.toString()
+    }
+
+    @JavascriptInterface
+    fun listFolderVideos(bucketId: String): String {
+      return queryVideos(bucketId).toString()
+    }
+
+    @JavascriptInterface
+    fun listAllVideos(): String {
+      return queryVideos(null).toString()
+    }
+
+    @JavascriptInterface
+    fun toggleOrientation(): String {
+      val currentlyLandscape =
+        isForcedLandscape || resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+      return if (currentlyLandscape) {
+        isForcedLandscape = false
+        runOnUiThread {
+          requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+        "portrait"
+      } else {
+        isForcedLandscape = true
+        runOnUiThread {
+          requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+        "landscape"
+      }
+    }
+
     @JavascriptInterface
     fun installApk(rawPath: String): Boolean {
       return try {
@@ -218,7 +495,7 @@ class MainActivity : TauriActivity() {
         runOnUiThread { startActivity(installIntent) }
         true
       } catch (e: Exception) {
-        android.util.Log.e("Ankylo", "installApk failed", e)
+        Log.e("Ankylo", "installApk failed", e)
         false
       }
     }
@@ -226,6 +503,11 @@ class MainActivity : TauriActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+
+    mediaServer = LocalMediaServer().also {
+      it.start()
+      mediaPort = it.port
+    }
 
     // Keep system bars dark and prevent content from overlapping status/navigation bars.
     val darkBar = Color.parseColor("#0a0c10")
@@ -282,6 +564,27 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  override fun onRequestPermissionsResult(
+    requestCode: Int,
+    permissions: Array<out String>,
+    grantResults: IntArray
+  ) {
+    super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    if (requestCode == REQ_MEDIA_PERMS) {
+      val content = findViewById<ViewGroup>(android.R.id.content)
+      findWebView(content)?.evaluateJavascript(
+        "window.dispatchEvent(new CustomEvent('ankylo-media-permission'));",
+        null
+      )
+    }
+  }
+
+  override fun onDestroy() {
+    mediaServer?.stop()
+    mediaServer = null
+    super.onDestroy()
+  }
+
   private fun findWebView(view: View?): WebView? {
     if (view == null) return null
     if (view is WebView) return view
@@ -296,7 +599,7 @@ class MainActivity : TauriActivity() {
 }
 `;
   fs.writeFileSync(mainActivityPath, mainActivityKt);
-  console.log('wrote custom MainActivity.kt (system-bar insets, dark bars, smart back button, IPTV WebView settings)');
+  console.log('wrote custom MainActivity.kt (insets, smart back, orientation, MediaStore, range server, APK installer)');
 
   // 6. Patch app/build.gradle.kts versionCode / versionName / minSdk
   if (fs.existsSync(buildGradlePath)) {
