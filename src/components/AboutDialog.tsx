@@ -69,8 +69,8 @@ export function AboutDialog() {
         <div className="max-h-[76vh] overflow-y-auto px-5 py-5">
           {/* App Hero */}
           <div className="relative mb-5 overflow-hidden rounded-md2 border border-line bg-gradient-to-b from-subtle to-transparent p-4 text-center">
-            <div className="anim-logo-breathe mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-accent-border bg-accent-dim text-accent">
-              <NamedIcon name="brand" size={28} />
+            <div className="anim-logo-breathe mx-auto mb-3 h-16 w-16 overflow-hidden rounded-2xl shadow-lg">
+              <NamedIcon name="brand" size={64} />
             </div>
             <h2 className="text-lg font-bold tracking-wider text-ink">{APP_INFO.name}</h2>
             <div className="mt-1 flex items-center justify-center gap-2">

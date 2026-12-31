@@ -1,4 +1,5 @@
 import type { ReactNode, SVGProps } from 'react';
+import ankyloIcon from './assets/ankylo-icon.png';
 
 export interface IconProps extends SVGProps<SVGSVGElement> {
   size?: number;
@@ -611,12 +612,17 @@ export function TonemapIcon(props: IconProps) {
   );
 }
 
-export function BrandIcon(props: IconProps) {
+export function BrandIcon({ size = 20, className = '', style }: IconProps) {
   return (
-    <Icon {...props}>
-      <path d="M12 2.8l7.2 3v5.1c0 4.6-3 8.1-7.2 10.3-4.2-2.2-7.2-5.7-7.2-10.3V5.8z" />
-      <path d="M12 8.2v6.4M9.4 10.6l5.2 0-5.2 2.8" />
-    </Icon>
+    <img
+      src={ankyloIcon}
+      width={size}
+      height={size}
+      alt="AnkyloFlux"
+      draggable={false}
+      className={`inline-block shrink-0 select-none rounded-[22%] object-cover ${className}`}
+      style={{ width: size, height: size, ...style }}
+    />
   );
 }
 

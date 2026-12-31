@@ -418,8 +418,8 @@ function EmptyState() {
       />
 
       <div className="relative flex w-full max-w-xl flex-col items-center">
-        <div className="anim-fade-up anim-logo-breathe mb-5 flex h-20 w-20 items-center justify-center rounded-2xl border border-accent-border bg-accent-dim text-accent backdrop-blur-md">
-          <NamedIcon name="brand" size={40} />
+        <div className="anim-fade-up anim-logo-breathe mb-5 overflow-hidden rounded-[22px] shadow-2xl">
+          <NamedIcon name="brand" size={88} />
         </div>
 
         <h1 className="anim-fade-up anim-delay-1 mb-1.5 text-2xl font-bold tracking-[0.3em] text-ink">

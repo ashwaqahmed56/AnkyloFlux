@@ -29,9 +29,7 @@ export function TopBar() {
         title="About Ankylo"
         className="group flex items-center gap-2 rounded-lg px-2 py-1 transition-colors duration-150 hover:bg-hover"
       >
-        <span className="flex h-6 w-6 items-center justify-center rounded-md bg-accent-dim text-accent transition-transform duration-200 group-hover:scale-105">
-          <NamedIcon name="brand" size={14} />
-        </span>
+        <NamedIcon name="brand" size={22} className="transition-transform duration-200 group-hover:scale-105" />
         <span className="mono-time text-[10px] font-semibold tracking-[0.28em] text-ink">ANKYLO</span>
       </button>
 
