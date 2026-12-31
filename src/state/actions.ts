@@ -1,6 +1,7 @@
 import { usePlayerStore } from './playerStore';
 import { useSettingsStore, DEFAULT_SHORTCUTS } from './settingsStore';
 import { usePlaylistStore } from './playlistStore';
+import { browseAndOpen } from './openFile';
 
 export interface ActionDef {
   id: string;
@@ -14,6 +15,7 @@ export interface ActionDef {
 export function getActions(): ActionDef[] {
   const s = () => usePlayerStore.getState();
   const list: ActionDef[] = [
+    { id: 'openFile', title: 'Open file…', category: 'File', icon: 'open', keys: [], run: () => void browseAndOpen(false) },
     { id: 'play', title: 'Play / Pause', category: 'Playback', icon: 'play', keys: [], run: () => s().togglePlay() },
     { id: 'stop', title: 'Stop', category: 'Playback', icon: 'stop', keys: [], run: () => s().stop() },
     { id: 'seekBack10', title: 'Seek back 10s', category: 'Playback', icon: 'back10', keys: [], run: () => s().seekBy(-10) },

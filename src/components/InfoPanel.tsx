@@ -7,7 +7,7 @@ import { Panel } from './Panel';
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-baseline justify-between border-b border-line/60 py-1.5">
+    <div className="flex items-baseline justify-between border-b border-line py-1.5">
       <span className="text-[11px] text-faint">{label}</span>
       <span className="mono-time text-[11px] text-ink">{value}</span>
     </div>
@@ -37,7 +37,7 @@ function TrackList({ title, icon, tracks, activeId, onSelect }: { title: string;
           // Without a handler there is nothing to click, so do not render a
           // focusable button that would do nothing when pressed.
           return onSelect ? (
-            <button key={t.id} onClick={() => onSelect(t.id)} className={`${cls} hover:bg-white/12`}>
+            <button key={t.id} onClick={() => onSelect(t.id)} className={`${cls} hover:bg-hover`}>
               {inner}
             </button>
           ) : (
@@ -108,7 +108,7 @@ export function InfoPanel() {
               <button
                 key={i}
                 onClick={() => seekTo(c.time)}
-                className="flex w-full items-center gap-2 border-b border-line px-2.5 py-1.5 text-left text-[11px] text-muted transition-colors duration-fast last:border-0 hover:bg-white/12 hover:text-ink"
+                className="flex w-full items-center gap-2 border-b border-line px-2.5 py-1.5 text-left text-[11px] text-muted transition-colors duration-fast last:border-0 hover:bg-hover hover:text-ink"
               >
                 <span className="mono-time shrink-0 text-[10px] text-faint">{formatTime(c.time)}</span>
                 <span className="flex-1 truncate">{c.title}</span>
@@ -120,7 +120,7 @@ export function InfoPanel() {
 
       <button
         onClick={() => engine.screenshot()}
-        className="flex w-full items-center justify-center gap-2 rounded-sm2 border border-line py-2 text-[11px] text-muted transition-colors duration-fast hover:bg-white/12 hover:text-ink"
+        className="ui-btn-soft w-full"
       >
         <NamedIcon name="screenshot" size={13} />
         Save snapshot

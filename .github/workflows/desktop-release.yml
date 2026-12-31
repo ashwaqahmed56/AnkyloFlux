@@ -1,0 +1,78 @@
+name: Build Desktop Release (Windows)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-exe:
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Stamp build_info.json
+        shell: pwsh
+        run: |
+          $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+          $info = [ordered]@{
+            app = "Ankylo"
+            version = $pkg.version
+            versionCode = [int]"${{ github.run_number }}"
+            sha = "${{ github.sha }}".Substring(0, 7)
+            arch = "x86_64"
+            builtAt = (Get-Date).ToUniversalTime().ToString("o")
+          }
+          $info | ConvertTo-Json | Set-Content -Path "src\build_info.json" -Encoding UTF8
+
+      - name: Build single-file Ankylo.exe
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts\build-all.ps1
+
+      - name: Generate desktop-version.json
+        shell: pwsh
+        run: |
+          $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+          $sha = (Get-FileHash "build\Ankylo.exe" -Algorithm SHA256).Hash.ToLower()
+          New-Item -ItemType Directory -Path "dist-desktop" -Force | Out-Null
+          Copy-Item "build\Ankylo.exe" "dist-desktop\Ankylo.exe" -Force
+          $manifest = [ordered]@{
+            app = "Ankylo"
+            version = $pkg.version
+            versionCode = [int]"${{ github.run_number }}"
+            sha256 = $sha
+            exeUrl = "https://github.com/${{ github.repository }}/releases/download/desktop-latest/Ankylo.exe"
+            releasedAt = (Get-Date).ToUniversalTime().ToString("o")
+          }
+          $manifest | ConvertTo-Json | Set-Content -Path "dist-desktop\desktop-version.json" -Encoding UTF8
+          Get-Content "dist-desktop\desktop-version.json"
+
+      - name: Publish to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          TAG="desktop-latest"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" \
+            --title "Ankylo Desktop (Latest)" \
+            --notes "Automated Windows x64 single-file release."
+          gh release upload "$TAG" dist-desktop/Ankylo.exe dist-desktop/desktop-version.json --clobber

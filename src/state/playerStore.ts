@@ -82,7 +82,7 @@ interface PlayerState {
   download: DownloadState;
 
   setAboutOpen: (b: boolean) => void;
-  openPath: (path: string, opts?: { title?: string }) => void;
+  openPath: (path: string, opts?: { title?: string; playlistIndex?: number }) => void;
   closeMedia: () => void;
   togglePlay: () => void;
   stop: () => void;
@@ -105,13 +105,14 @@ interface PlayerState {
   setZoom: (z: number) => void;
   adjustZoom: (delta: number) => void;
   setPan: (x: number, y: number) => void;
-  resetZoom: () => void;
+  resetZoom: (silent?: boolean) => void;
   setRotation: (deg: number) => void;
   rotateBy: (deg: number) => void;
   toggleMirror: () => void;
   toggleDeinterlace: () => void;
   applyHwdec: () => void;
   applyToneMap: () => void;
+  applySubStyle: () => void;
   cycleTrack: (kind: 'audio' | 'sub') => void;
   setTrack: (kind: 'audio' | 'sub', id: number) => void;
   addExternalSub: (path: string) => void;
@@ -149,6 +150,8 @@ interface ResolvedStream {
   video: string;
   audio: string | null;
   title: string;
+  user_agent?: string | null;
+  referer?: string | null;
 }
 
 /**
@@ -156,6 +159,23 @@ interface ResolvedStream {
  * bundled resolver for direct stream URLs first; if it cannot handle the page,
  * hand the original URL to mpv, which still works for HLS/DASH/direct files.
  */
+function applyEngineDefaults(): void {
+  const st = usePlayerStore.getState();
+  const settings = useSettingsStore.getState();
+  engine.setVolume(st.volume);
+  engine.setMuted(st.muted);
+  engine.setSpeed(settings.defaultSpeed);
+  usePlayerStore.setState({ speed: settings.defaultSpeed });
+  engine.setHwdec(settings.hwdec);
+  engine.setToneMap(settings.tonemap);
+  engine.setRepeat(st.repeat);
+  engine.setAspect(st.aspect);
+  engine.resetZoom();
+  usePlayerStore.setState({ zoom: 1.0, panX: 0, panY: 0 });
+  engine.setEq(st.eq);
+  st.applySubStyle();
+}
+
 async function resolveAndPlay(url: string, fallbackTitle: string): Promise<void> {
   const store = usePlayerStore.getState();
 
@@ -172,27 +192,35 @@ async function resolveAndPlay(url: string, fallbackTitle: string): Promise<void>
       mediaInfo: null,
       time: 0,
       duration: 0,
+      bufferedEnd: 0,
       chapters: [],
       tracks: { audio: [], subs: [], videos: [] },
       audioId: null,
       subId: null,
+      subCues: null,
     });
 
     const mpv = mpvEngine();
     if (mpv) {
-      mpv.openStream(resolved.video, resolved.audio ?? undefined);
+      mpv.openStream(
+        resolved.video,
+        resolved.audio ?? undefined,
+        resolved.user_agent ?? undefined,
+        resolved.referer ?? undefined,
+      );
     } else {
       engine.open(resolved.video, { title: resolved.title });
     }
 
-    const st = usePlayerStore.getState();
-    engine.setVolume(st.volume);
-    engine.setMuted(st.muted);
-    engine.setSpeed(useSettingsStore.getState().defaultSpeed);
+    applyEngineDefaults();
     usePlayerStore.getState().setPreparing(false);
-  } catch {
+  } catch (err) {
     // Not a supported page - let mpv try the URL directly.
     usePlayerStore.getState().setPreparing(false);
+    const reason = typeof err === 'string' ? err : '';
+    if (reason && !reason.includes('not available')) {
+      void invoke('diag', { msg: `resolve_stream fallback: ${reason}` }).catch(() => undefined);
+    }
     engine.open(url, { title: fallbackTitle });
     usePlayerStore.setState({
       hasMedia: true,
@@ -201,11 +229,14 @@ async function resolveAndPlay(url: string, fallbackTitle: string): Promise<void>
       mediaInfo: null,
       time: 0,
       duration: 0,
+      bufferedEnd: 0,
+      chapters: [],
+      tracks: { audio: [], subs: [], videos: [] },
+      audioId: null,
+      subId: null,
+      subCues: null,
     });
-    const st = usePlayerStore.getState();
-    engine.setVolume(st.volume);
-    engine.setMuted(st.muted);
-    engine.setSpeed(useSettingsStore.getState().defaultSpeed);
+    applyEngineDefaults();
   }
 }
 
@@ -273,14 +304,25 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         .catch(() => undefined);
     }
 
+    if (!isDesktop && /^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//i.test(path)) {
+      useToastStore
+        .getState()
+        .push('YouTube links need the desktop Ankylo.exe (yt-dlp + libmpv)', 'close');
+      return;
+    }
+
     if (isDesktop && /^https?:\/\//i.test(path)) {
       void resolveAndPlay(path, title);
       return;
     }
 
-    engine.open(path, { title });
-    usePlaylistStore.getState().addItem(path, title);
+    if (typeof opts?.playlistIndex === 'number') {
+      usePlaylistStore.getState().setIndex(opts.playlistIndex);
+    } else {
+      usePlaylistStore.getState().addItem(path, title);
+    }
     usePlaylistStore.getState().addRecent(path, title);
+    engine.open(path, { title });
     set({
       hasMedia: true,
       fileName: title,
@@ -297,18 +339,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       subDelay: 0,
       audioDelay: 0,
     });
-    const st = useSettingsStore.getState();
-    engine.setVolume(get().volume);
-    engine.setMuted(get().muted);
-    engine.setSpeed(st.defaultSpeed);
-    set({ speed: st.defaultSpeed });
-    engine.setHwdec(st.hwdec);
-    engine.setToneMap(st.tonemap);
-    engine.setRepeat(get().repeat);
-    engine.setAspect(get().aspect);
-    engine.resetZoom();
-    set({ zoom: 1.0, panX: 0, panY: 0 });
-    engine.setEq(get().eq);
+    applyEngineDefaults();
   },
 
   closeMedia: () => {
@@ -368,10 +399,21 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   cycleSpeed: (dir) => {
     const steps = SPEED_STEPS;
     const cur = get().speed;
-    let idx = steps.findIndex((s) => s >= cur - 0.001);
-    if (idx < 0) idx = 0;
-    const next = clamp(idx + dir, 0, steps.length - 1);
-    get().setSpeed(steps[next]);
+    let nextIdx: number;
+    if (dir > 0) {
+      const idx = steps.findIndex((s) => s > cur + 0.001);
+      nextIdx = idx < 0 ? steps.length - 1 : idx;
+    } else {
+      let idx = 0;
+      for (let i = steps.length - 1; i >= 0; i--) {
+        if (steps[i] < cur - 0.001) {
+          idx = i;
+          break;
+        }
+      }
+      nextIdx = idx;
+    }
+    get().setSpeed(steps[nextIdx]);
   },
 
   setVolume: (v, silent) => {
@@ -471,10 +513,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     set({ panX: px, panY: py });
   },
 
-  resetZoom: () => {
+  resetZoom: (silent) => {
     engine.resetZoom();
     set({ zoom: 1.0, panX: 0, panY: 0 });
-    get().showCenter('search', 'Zoom 100%');
+    if (!silent) get().showCenter('search', 'Zoom 100%');
   },
 
   setRotation: (deg) => {
@@ -507,6 +549,12 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
   applyToneMap: () => {
     engine.setToneMap(useSettingsStore.getState().tonemap);
+  },
+
+  applySubStyle: () => {
+    if (!isDesktop) return;
+    const style = useSettingsStore.getState().subs;
+    void invoke('mpv_set_sub_style', { style }).catch(() => undefined);
   },
 
   cycleTrack: (kind) => {
@@ -543,8 +591,13 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   togglePip: () => {
-    if (get().isPip) engine.exitPip();
-    else engine.enterPip();
+    if (get().isPip) {
+      engine.exitPip();
+      if (isDesktop) set({ isPip: false });
+    } else {
+      engine.enterPip();
+      if (isDesktop) set({ isPip: true });
+    }
   },
 
   toggleMini: () => set((s) => ({ mini: !s.mini })),
@@ -630,6 +683,7 @@ cancelDownload: () => {
 
 onDownloadProgress: (p) => {
   const cur = get().download;
+  const wasActive = cur.active;
   const next: DownloadState = {
     ...cur,
     name: p.name ?? cur.name,
@@ -637,16 +691,20 @@ onDownloadProgress: (p) => {
     received: p.received ?? cur.received,
     total: p.total ?? cur.total,
     speedBps: p.speedBps ?? cur.speedBps,
-    error: p.error ?? null,
-    path: p.path ?? null,
+    error: p.error !== undefined ? p.error : cur.error,
+    path: p.path !== undefined ? p.path : cur.path,
   };
 
   if (p.done) {
     next.active = false;
-    if (next.error) {
-      useToastStore.getState().push(next.error === 'cancelled' ? 'Download cancelled' : next.error, 'close');
-    } else if (next.path) {
-      useToastStore.getState().push(`Saved to ${next.path}`, 'check');
+    // Both the event listener and the invoke() promise resolve on completion;
+    // only toast once per active download.
+    if (wasActive) {
+      if (next.error) {
+        useToastStore.getState().push(next.error === 'cancelled' ? 'Download cancelled' : next.error, 'close');
+      } else if (next.path) {
+        useToastStore.getState().push(`Saved to ${next.path}`, 'check');
+      }
     }
   }
   set({ download: next });

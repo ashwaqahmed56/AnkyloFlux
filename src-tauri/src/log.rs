@@ -3,13 +3,28 @@ use std::io::Write;
 use std::path::PathBuf;
 
 fn log_path() -> Option<PathBuf> {
-    let base = std::env::var("LOCALAPPDATA").ok()?;
-    let dir = PathBuf::from(base).join("Ankylo");
-    std::fs::create_dir_all(&dir).ok()?;
-    Some(dir.join("ankylo.log"))
+    #[cfg(windows)]
+    {
+        let base = std::env::var("LOCALAPPDATA").ok()?;
+        let dir = PathBuf::from(base).join("Ankylo");
+        std::fs::create_dir_all(&dir).ok()?;
+        return Some(dir.join("ankylo.log"));
+    }
+    #[cfg(not(windows))]
+    {
+        let base = std::env::var("HOME")
+            .or_else(|_| std::env::var("TMPDIR"))
+            .unwrap_or_else(|_| std::env::temp_dir().to_string_lossy().to_string());
+        let dir = PathBuf::from(base).join(".ankylo");
+        std::fs::create_dir_all(&dir).ok()?;
+        Some(dir.join("ankylo.log"))
+    }
 }
 
 pub fn line(msg: &str) {
+    #[cfg(target_os = "android")]
+    eprintln!("[Ankylo] {msg}");
+
     let path = match log_path() {
         Some(p) => p,
         None => return,

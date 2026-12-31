@@ -38,6 +38,7 @@ interface SettingsState {
 }
 
 export const DEFAULT_SHORTCUTS: Record<string, string[]> = {
+  openFile: ['Ctrl+O'],
   play: ['Space'],
   stop: ['S'],
   seekBack10: ['Left'],

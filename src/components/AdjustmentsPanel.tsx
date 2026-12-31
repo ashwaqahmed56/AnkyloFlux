@@ -38,15 +38,13 @@ function Segmented({
   onChange: (v: string) => void;
 }) {
   return (
-    <div className="flex flex-wrap gap-1">
+    <div className="flex flex-wrap gap-1.5">
       {options.map((o) => (
         <button
           key={o.value}
           onClick={() => onChange(o.value)}
-          className={`rounded-sm2 border px-2 py-1 text-[11px] transition-colors duration-fast ${
-            value === o.value
-              ? 'border-accent bg-accent-dim text-accent'
-              : 'border-line text-muted hover:bg-white/12 hover:text-ink'
+          className={`ui-segment ${
+            value === o.value ? 'ui-segment-active' : 'ui-segment-idle'
           }`}
         >
           {o.label}
@@ -79,6 +77,11 @@ export function AdjustmentsPanel() {
   const applyToneMap = usePlayerStore((s) => s.applyToneMap);
   const subs = useSettingsStore((s) => s.subs);
   const setSubs = useSettingsStore((s) => s.setSubs);
+  const applySubStyle = usePlayerStore((s) => s.applySubStyle);
+  const updateSubs = (patch: Partial<typeof subs>) => {
+    setSubs(patch);
+    applySubStyle();
+  };
   const rotation = usePlayerStore((s) => s.rotation);
   const rotateBy = usePlayerStore((s) => s.rotateBy);
   const mirrored = usePlayerStore((s) => s.mirrored);
@@ -107,13 +110,13 @@ export function AdjustmentsPanel() {
 
       <Section icon="subtitle" title="Subtitles">
         <LabeledSlider icon="clock" label="Delay" value={subDelay} min={-5000} max={5000} step={50} onChange={setSubDelay} format={formatDelay} />
-        <LabeledSlider icon="subtitle" label="Font size" value={subs.size} min={20} max={80} onChange={(v) => setSubs({ size: v })} format={(v) => `${Math.round(v)}%`} />
-        <LabeledSlider icon="arrowDown" label="Position" value={subs.position} min={0} max={60} onChange={(v) => setSubs({ position: v })} format={(v) => `${Math.round(v)}%`} />
+        <LabeledSlider icon="subtitle" label="Font size" value={subs.size} min={20} max={80} onChange={(v) => updateSubs({ size: v })} format={(v) => `${Math.round(v)}%`} />
+        <LabeledSlider icon="arrowDown" label="Position" value={subs.position} min={0} max={60} onChange={(v) => updateSubs({ position: v })} format={(v) => `${Math.round(v)}%`} />
         <div className="mb-2 flex items-center gap-1.5">
           {['#ffffff', '#ffe082', '#81d4fa', '#aed581', '#f48fb1', '#b0bec5'].map((c) => (
             <button
               key={c}
-              onClick={() => setSubs({ color: c })}
+              onClick={() => updateSubs({ color: c })}
               aria-label={`Subtitle color ${c}`}
               className={`h-5 w-5 rounded-sm2 border transition-transform duration-fast hover:scale-110 ${
                 subs.color === c ? 'border-accent' : 'border-line'
@@ -122,7 +125,7 @@ export function AdjustmentsPanel() {
             />
           ))}
           <button
-            onClick={() => setSubs({ outline: !subs.outline })}
+            onClick={() => updateSubs({ outline: !subs.outline })}
             className={`ml-auto flex h-6 items-center rounded-sm2 border px-2 text-[10px] uppercase transition-colors duration-fast ${
               subs.outline ? 'border-accent bg-accent-dim text-accent' : 'border-line text-faint hover:text-ink'
             }`}
@@ -159,7 +162,7 @@ export function AdjustmentsPanel() {
             { label: 'Off', value: 'no' },
             { label: 'Reinhard', value: 'reinhard' },
             { label: 'Hable', value: 'hable' },
-            { label: 'Mobile', value: 'mobile' },
+            { label: 'Mobius', value: 'mobius' },
           ]}
         />
       </Section>
@@ -171,21 +174,21 @@ export function AdjustmentsPanel() {
               key={deg}
               onClick={() => usePlayerStore.getState().setRotation(deg)}
               className={`mono-time flex-1 rounded-sm2 border py-1 text-[11px] transition-colors duration-fast ${
-                rotation === deg ? 'border-accent bg-accent-dim text-accent' : 'border-line text-muted hover:bg-white/12 hover:text-ink'
+                rotation === deg ? 'border-accent bg-accent-dim text-accent' : 'border-line text-muted hover:bg-hover hover:text-ink'
               }`}
             >
               {deg}°
             </button>
           ))}
-          <button onClick={() => rotateBy(90)} className="flex h-7 w-7 items-center justify-center rounded-sm2 border border-line text-muted hover:bg-white/12 hover:text-ink" title="Rotate 90°">
+          <button onClick={() => rotateBy(90)} className="flex h-7 w-7 items-center justify-center rounded-sm2 border border-line text-muted hover:bg-hover hover:text-ink" title="Rotate 90°">
             <NamedIcon name="rotate" size={14} />
           </button>
         </div>
         <div className="flex items-center gap-1.5">
-          <button onClick={toggleMirror} className={`flex flex-1 items-center justify-center gap-1.5 rounded-sm2 border py-1.5 text-[11px] transition-colors duration-fast ${mirrored ? 'border-accent bg-accent-dim text-accent' : 'border-line text-muted hover:bg-white/12 hover:text-ink'}`}>
+          <button onClick={toggleMirror} className={`flex flex-1 items-center justify-center gap-1.5 rounded-sm2 border py-1.5 text-[11px] transition-colors duration-fast ${mirrored ? 'border-accent bg-accent-dim text-accent' : 'border-line text-muted hover:bg-hover hover:text-ink'}`}>
             <NamedIcon name="mirror" size={13} /> Mirror
           </button>
-          <button onClick={toggleDeinterlace} className={`flex flex-1 items-center justify-center gap-1.5 rounded-sm2 border py-1.5 text-[11px] transition-colors duration-fast ${deinterlace ? 'border-accent bg-accent-dim text-accent' : 'border-line text-muted hover:bg-white/12 hover:text-ink'}`}>
+          <button onClick={toggleDeinterlace} className={`flex flex-1 items-center justify-center gap-1.5 rounded-sm2 border py-1.5 text-[11px] transition-colors duration-fast ${deinterlace ? 'border-accent bg-accent-dim text-accent' : 'border-line text-muted hover:bg-hover hover:text-ink'}`}>
             <NamedIcon name="deinterlace" size={13} /> Deinterlace
           </button>
         </div>

@@ -19,30 +19,53 @@ fn inflate(compressed: &[u8]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+fn fnv1a_64(bytes: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for &b in bytes {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
+}
+
+fn stamp_value(compressed: &[u8]) -> String {
+    format!("{}:{:016x}", compressed.len(), fnv1a_64(compressed))
+}
+
 fn unpack(name: &str, compressed: &[u8], dest: &Path) -> Result<(), String> {
-    let expected = compressed
-        .len()
-        .checked_sub(0)
-        .map(|_| ())
-        .ok_or_else(|| "invalid payload".to_string());
-    expected?;
+    let stamp_path = dest.with_file_name(format!("{name}.stamp"));
+    let expected = stamp_value(compressed);
 
-    let data = inflate(compressed)?;
-
-    if let Ok(existing) = fs::read(dest) {
-        if existing == data {
-            return Ok(());
+    // Fast path: skip decompressing ~130 MB into RAM when the installed file
+    // already matches the embedded payload stamp.
+    if dest.exists() {
+        if let Ok(saved) = fs::read_to_string(&stamp_path) {
+            if saved.trim() == expected {
+                return Ok(());
+            }
         }
     }
+
+    let data = inflate(compressed)?;
 
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     let tmp = dest.with_extension("tmp");
     fs::write(&tmp, &data).map_err(|e| e.to_string())?;
-    let _ = fs::remove_file(dest);
-    fs::rename(&tmp, dest).map_err(|e| e.to_string())?;
-    let _ = name;
+    if let Err(e) = fs::rename(&tmp, dest) {
+        if fs::remove_file(dest).is_err() {
+            let _ = fs::remove_file(&tmp);
+            return Err(format!(
+                "Could not update {name} (is Ankylo already running?). Close Ankylo and try again.\n\n{e}"
+            ));
+        }
+        fs::rename(&tmp, dest).map_err(|e| {
+            let _ = fs::remove_file(&tmp);
+            e.to_string()
+        })?;
+    }
+    let _ = fs::write(&stamp_path, &expected);
     Ok(())
 }
 
@@ -97,6 +120,9 @@ fn main() {
     // window that flashes on every launch.
     let mut child = Command::new(&exe);
     child.current_dir(exe.parent().unwrap_or_else(|| std::path::Path::new(".")));
+    if let Ok(self_exe) = std::env::current_exe() {
+        child.env("ANKYLO_LAUNCHER_PATH", self_exe);
+    }
     // Carry the launcher's own arguments through, otherwise
     // `Ankylo.exe some.mkv` unpacks the player and opens it empty.
     child.args(std::env::args().skip(1));

@@ -91,7 +91,6 @@ export class MpvEngine implements PlayerEngine {
         this.host?.onMediaInfo(p.info ?? null);
         break;
       case 'screenshot':
-        this.host?.onError(`Saved: ${p.path ?? ''}`);
         break;
       case 'error':
         this.host?.onError(p.message ?? 'Playback error');
@@ -111,10 +110,13 @@ export class MpvEngine implements PlayerEngine {
     });
   }
 
-  openStream(video: string, audio?: string): void {
-    invoke('mpv_open_stream', { video, audio: audio ?? null }).catch((e) =>
-      this.host?.onError(String(e)),
-    );
+  openStream(video: string, audio?: string, userAgent?: string, referer?: string): void {
+    invoke('mpv_open_stream', {
+      video,
+      audio: audio ?? null,
+      userAgent: userAgent ?? null,
+      referer: referer ?? null,
+    }).catch((e) => this.host?.onError(String(e)));
   }
 
   close(): void {

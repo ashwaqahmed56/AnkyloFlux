@@ -27,6 +27,7 @@ pub struct MpvEngine {
     handle: Arc<MpvHandle>,
     repeat: Mutex<bool>,
     loop_points: Mutex<(Option<f64>, Option<f64>)>,
+    pending_audio: Mutex<Option<String>>,
     video_hwnd: Mutex<isize>,
 }
 
@@ -111,6 +112,7 @@ impl MpvEngine {
             handle: handle.clone(),
             repeat: Mutex::new(false),
             loop_points: Mutex::new((None, None)),
+            pending_audio: Mutex::new(None),
             video_hwnd: Mutex::new(video_hwnd),
         });
 
@@ -119,8 +121,9 @@ impl MpvEngine {
         std::thread::spawn(move || {
             let mpv = loop_engine.handle.clone();
             let mut last_time_push = Instant::now() - Duration::from_millis(200);
+            let mut shutting_down = false;
 
-            while let Ok(()) = rx.recv() {
+            while !shutting_down && rx.recv().is_ok() {
                 // Drain everything the wakeup signalled. mpv_wait_event(0.0)
                 // does not block - it returns MPV_EVENT_NONE once the queue is
                 // empty - which is also when mpv flushes coalesced property
@@ -130,6 +133,10 @@ impl MpvEngine {
                         break;
                     }
                     match event.event_id {
+                        MPV_EVENT_SHUTDOWN => {
+                            shutting_down = true;
+                            break;
+                        }
                         MPV_EVENT_PROPERTY_CHANGE => {
                             if event.data.is_null() {
                                 continue;
@@ -140,7 +147,7 @@ impl MpvEngine {
                                     // A live stream can produce hundreds of these per second;
                                     // cap what we forward so the UI thread is never flooded.
                                     let now = Instant::now();
-                                    if now.duration_since(last_time_push) < Duration::from_millis(100) {
+                                    if now.duration_since(last_time_push) < Duration::from_millis(80) {
                                         continue;
                                     }
                                     last_time_push = now;
@@ -185,8 +192,11 @@ impl MpvEngine {
                                         if is_repeat {
                                             loop_engine.handle.command("seek 0 absolute+exact");
                                             loop_engine.handle.set_property("pause", "no");
+                                        } else {
+                                            // keep-open=yes keeps the file loaded at EOF without
+                                            // firing MPV_EVENT_END_FILE, so signal ended here.
+                                            let _ = loop_app.emit(EVENT, json!({ "type": "ended" }));
                                         }
-                                        let _ = loop_app.emit(EVENT, json!({ "type": "ended" }));
                                     }
                                 }
                                 _ => {}
@@ -218,7 +228,19 @@ impl MpvEngine {
                             let repeat = *loop_engine.repeat.lock().unwrap();
                             let val = if repeat { "inf" } else { "no" };
                             loop_engine.handle.set_property("loop-file", val);
-                            loop_engine.handle.set_property("loop", val);
+
+                            // Attach a separate resolved audio stream after the main
+                            // video loads so URLs with commas/quotes work verbatim.
+                            let pending = loop_engine.pending_audio.lock().unwrap().take();
+                            if let Some(audio_url) = pending {
+                                crate::log::line("mpv: attaching separate audio stream");
+                                let _ = loop_engine.handle.command_args(&[
+                                    "audio-add",
+                                    &audio_url,
+                                    "select",
+                                ]);
+                            }
+
                             emit_state(&loop_app, &loop_engine);
                             emit_tracks(&loop_app, &loop_engine);
                             emit_chapters(&loop_app, &loop_engine);
@@ -233,12 +255,39 @@ impl MpvEngine {
                             emit_state(&loop_app, &loop_engine);
                         }
                         MPV_EVENT_END_FILE => {
-                            let _ = loop_app.emit(EVENT, json!({ "type": "ended" }));
+                            if event.data.is_null() {
+                                continue;
+                            }
+                            let ef = unsafe { &*(event.data as *mut MpvEventEndFile) };
+                            match ef.reason {
+                                MPV_END_FILE_REASON_EOF => {
+                                    let is_repeat = *loop_engine.repeat.lock().unwrap();
+                                    if !is_repeat {
+                                        let _ = loop_app.emit(EVENT, json!({ "type": "ended" }));
+                                    }
+                                }
+                                MPV_END_FILE_REASON_ERROR => {
+                                    let _ = loop_app.emit(
+                                        EVENT,
+                                        json!({
+                                            "type": "error",
+                                            "message": format!("Playback failed (mpv error {})", ef.error)
+                                        }),
+                                    );
+                                    let _ = loop_app.emit(
+                                        EVENT,
+                                        json!({ "type": "state", "playing": false, "buffering": false }),
+                                    );
+                                }
+                                // STOP/QUIT/REDIRECT (including opening a new file with "replace")
+                                // must NOT advance the playlist.
+                                _ => {}
+                            }
                         }
                         MPV_EVENT_IDLE => {
                             let _ = loop_app.emit(
                                 EVENT,
-                                json!({ "type": "state", "playing": false }),
+                                json!({ "type": "state", "playing": false, "buffering": false }),
                             );
                         }
                         _ => {}
@@ -258,29 +307,30 @@ impl MpvEngine {
     }
 
     pub fn open(&self, path: &str) {
-        let escaped = path.replace('\\', "\\\\").replace('"', "\\\"");
-        self.handle.command(&format!("loadfile \"{escaped}\" replace"));
+        *self.pending_audio.lock().unwrap() = None;
+        let _ = self.handle.command_args(&["loadfile", path, "replace"]);
         let repeat = *self.repeat.lock().unwrap();
-        let val = if repeat { "inf" } else { "no" };
-        self.handle.set_property("loop-file", val);
-        self.handle.set_property("loop", val);
+        self.handle.set_property("loop-file", if repeat { "inf" } else { "no" });
         let _ = self.loop_points.lock().map(|mut l| *l = (None, None));
     }
 
-    pub fn open_stream(&self, video: &str, audio: Option<&str>) {
-        let v = video.replace('\\', "\\\\").replace('"', "\\\"");
-        match audio {
-            Some(a) => {
-                let a = a.replace('\\', "\\\\").replace('"', "\\\"");
-                self.handle
-                    .command(&format!("loadfile \"{v}\" replace audio-file=\"{a}\""));
-            }
-            None => self.handle.command(&format!("loadfile \"{v}\" replace")),
+    pub fn open_stream(
+        &self,
+        video: &str,
+        audio: Option<&str>,
+        user_agent: Option<&str>,
+        referer: Option<&str>,
+    ) {
+        if let Some(ua) = user_agent {
+            self.handle.set_property("user-agent", ua);
         }
+        if let Some(rf) = referer {
+            self.handle.set_property("referrer", rf);
+        }
+        *self.pending_audio.lock().unwrap() = audio.map(|s| s.to_string());
+        let _ = self.handle.command_args(&["loadfile", video, "replace"]);
         let repeat = *self.repeat.lock().unwrap();
-        let val = if repeat { "inf" } else { "no" };
-        self.handle.set_property("loop-file", val);
-        self.handle.set_property("loop", val);
+        self.handle.set_property("loop-file", if repeat { "inf" } else { "no" });
         let _ = self.loop_points.lock().map(|mut l| *l = (None, None));
     }
 
@@ -304,7 +354,6 @@ impl MpvEngine {
         *self.repeat.lock().unwrap() = repeat;
         let val = if repeat { "inf" } else { "no" };
         self.handle.set_property("loop-file", val);
-        self.handle.set_property("loop", val);
         crate::log::line(&format!("set_repeat: repeat={repeat} (loop-file={val})"));
         if repeat && self.handle.get_flag("eof-reached").unwrap_or(false) {
             crate::log::line("set_repeat: at EOF, seeking to 0 and playing");
@@ -314,12 +363,17 @@ impl MpvEngine {
     }
 
     pub fn close(&self) {
+        *self.pending_audio.lock().unwrap() = None;
         self.handle.command("stop");
         let _ = self.loop_points.lock().map(|mut l| *l = (None, None));
     }
 
     pub fn command(&self, cmd: &str) {
         self.handle.command(cmd);
+    }
+
+    pub fn command_args(&self, args: &[&str]) -> Result<(), String> {
+        self.handle.command_args(args)
     }
 
     pub fn set_property(&self, name: &str, value: &str) {
@@ -329,7 +383,6 @@ impl MpvEngine {
     pub fn set_loop(&self, a: Option<f64>, b: Option<f64>) {
         *self.loop_points.lock().unwrap() = (a, b);
         if a.is_none() && b.is_none() {
-            self.handle.set_property("loop", "no");
             self.handle.set_property("ab-loop-a", "no");
             self.handle.set_property("ab-loop-b", "no");
         }
@@ -355,7 +408,7 @@ fn check_loop(engine: &MpvEngine, time: f64) {
     let (a, b) = *engine.loop_points.lock().unwrap();
     if let (Some(a), Some(b)) = (a, b) {
         if b > a && time >= b {
-            engine.command(&format!("seek {} absolute exact", a));
+            engine.command(&format!("seek {} absolute+exact", a));
         }
     }
 }
@@ -397,39 +450,41 @@ fn collect_tracks(mpv: &MpvHandle) -> (Vec<Track>, Vec<Track>, Vec<Track>) {
         None => return (audio, subs, videos),
     };
 
-    if let Some(list) = MpvHandle::node_list(unsafe { &*node }) {
-        for entry in unsafe { std::slice::from_raw_parts(list.values, list.num as usize) } {
-            let map = match MpvHandle::node_map(entry) {
-                Some(m) => m,
-                None => continue,
-            };
-            let id = map_lookup(map, "id").map(MpvHandle::node_int64).unwrap_or(0);
-            let kind = map_lookup(map, "type").map(node_string).unwrap_or_default();
-            let title = map_lookup(map, "title").map(node_string).unwrap_or_default();
-            let lang = map_lookup(map, "lang").map(node_string).filter(|s| !s.is_empty());
-            let codec = map_lookup(map, "codec").map(node_string).filter(|s| !s.is_empty());
-            let selected = map_lookup(map, "selected").map(MpvHandle::node_flag).unwrap_or(0) != 0;
+    if let Some(list) = MpvHandle::node_list(&node) {
+        if list.num > 0 && !list.values.is_null() {
+            for entry in unsafe { std::slice::from_raw_parts(list.values, list.num as usize) } {
+                let map = match MpvHandle::node_map(entry) {
+                    Some(m) => m,
+                    None => continue,
+                };
+                let id = map_lookup(map, "id").map(MpvHandle::node_int64).unwrap_or(0);
+                let kind = map_lookup(map, "type").map(node_string).unwrap_or_default();
+                let title = map_lookup(map, "title").map(node_string).unwrap_or_default();
+                let lang = map_lookup(map, "lang").map(node_string).filter(|s| !s.is_empty());
+                let codec = map_lookup(map, "codec").map(node_string).filter(|s| !s.is_empty());
+                let selected = map_lookup(map, "selected").map(MpvHandle::node_flag).unwrap_or(0) != 0;
 
-            let track = Track {
-                id,
-                kind: match kind.as_str() {
-                    "audio" => "audio",
-                    "sub" => "sub",
-                    _ => "video",
-                },
-                title: if title.is_empty() {
-                    format!("{} {}", kind, id)
-                } else {
-                    title
-                },
-                lang,
-                codec,
-                selected,
-            };
-            match kind.as_str() {
-                "audio" => audio.push(track),
-                "sub" => subs.push(track),
-                _ => videos.push(track),
+                let track = Track {
+                    id,
+                    kind: match kind.as_str() {
+                        "audio" => "audio",
+                        "sub" => "sub",
+                        _ => "video",
+                    },
+                    title: if title.is_empty() {
+                        format!("{} {}", kind, id)
+                    } else {
+                        title
+                    },
+                    lang,
+                    codec,
+                    selected,
+                };
+                match kind.as_str() {
+                    "audio" => audio.push(track),
+                    "sub" => subs.push(track),
+                    _ => videos.push(track),
+                }
             }
         }
     }
@@ -444,15 +499,17 @@ fn collect_chapters(mpv: &MpvHandle) -> Vec<Chapter> {
         Some(n) => n,
         None => return chapters,
     };
-    if let Some(list) = MpvHandle::node_list(unsafe { &*node }) {
-        for entry in unsafe { std::slice::from_raw_parts(list.values, list.num as usize) } {
-            let map = match MpvHandle::node_map(entry) {
-                Some(m) => m,
-                None => continue,
-            };
-            let title = map_lookup(map, "title").map(node_string).unwrap_or_default();
-            let time = map_lookup(map, "time").map(MpvHandle::node_double).unwrap_or(0.0);
-            chapters.push(Chapter { title, time });
+    if let Some(list) = MpvHandle::node_list(&node) {
+        if list.num > 0 && !list.values.is_null() {
+            for entry in unsafe { std::slice::from_raw_parts(list.values, list.num as usize) } {
+                let map = match MpvHandle::node_map(entry) {
+                    Some(m) => m,
+                    None => continue,
+                };
+                let title = map_lookup(map, "title").map(node_string).unwrap_or_default();
+                let time = map_lookup(map, "time").map(MpvHandle::node_double).unwrap_or(0.0);
+                chapters.push(Chapter { title, time });
+            }
         }
     }
     mpv.free_node(node);

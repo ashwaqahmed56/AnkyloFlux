@@ -9,7 +9,7 @@ export function Toasts() {
       {toasts.map((t) => (
         <div
           key={t.id}
-          className="anim-toast flex items-center gap-2.5 rounded-sm2 border border-line bg-elevated py-1.5 pl-3 pr-3.5 shadow-xl"
+          className="anim-toast ui-glass-strong flex items-center gap-2.5 rounded-xl border border-line py-2 pl-3 pr-3.5"
         >
           <NamedIcon name={t.icon} size={14} className="text-accent" />
           <span className="text-[11px] text-ink">{t.text}</span>

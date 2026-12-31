@@ -49,6 +49,11 @@ export function PlayerSurface() {
     const onWheel = (e: WheelEvent) => {
       const s = usePlayerStore.getState();
       if (!s.hasMedia) return;
+      if (s.paletteOpen || s.settingsOpen || s.aboutOpen || s.urlOpen || s.contextMenu) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-side-panel], [role="dialog"], .on-media-popover, .overflow-y-auto')) {
+        return;
+      }
       e.preventDefault();
       s.setControlsVisible(true);
       if (e.ctrlKey) {
@@ -128,6 +133,7 @@ export function PlayerSurface() {
         initPanY: s.panY,
       };
       wasPanning.current = false;
+      e.currentTarget.setPointerCapture?.(e.pointerId);
     }
   };
 
@@ -139,12 +145,15 @@ export function PlayerSurface() {
         wasPanning.current = true;
       }
       if (wasPanning.current) {
-        usePlayerStore.getState().setPan(panDrag.current.initPanX - dx, panDrag.current.initPanY - dy);
+        usePlayerStore.getState().setPan(panDrag.current.initPanX + dx, panDrag.current.initPanY + dy);
       }
     }
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (panDrag.current) {
+      e.currentTarget.releasePointerCapture?.(e.pointerId);
+    }
     panDrag.current = null;
   };
 
@@ -200,11 +209,14 @@ export function PlayerSurface() {
 
   return (
     <div
-      className="on-media absolute inset-0 select-none overflow-hidden bg-black"
+      className={`absolute inset-0 select-none overflow-hidden transition-colors duration-300 ${
+        hasMedia ? 'on-media bg-black' : 'ambient-canvas'
+      }`}
       onClick={handleActivate}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
@@ -230,7 +242,7 @@ export function PlayerSurface() {
             usePlayerStore.getState().resetZoom();
           }}
           title="Click to reset zoom (100%)"
-          className="anim-pop-in absolute right-6 top-16 z-20 flex items-center gap-1.5 rounded-full border border-line bg-elevated/90 px-3.5 py-1 text-xs font-semibold text-accent shadow-xl backdrop-blur-md transition-all hover:scale-105 active:scale-95"
+          className="anim-pop-in ui-glass-strong absolute right-6 top-16 z-20 flex items-center gap-1.5 rounded-full border border-line px-3.5 py-1.5 text-xs font-semibold text-accent transition-transform duration-150 hover:scale-105 active:scale-95"
         >
           <NamedIcon name="search" size={13} />
           <span>{Math.round(zoom * 100)}%</span>
@@ -244,7 +256,7 @@ export function PlayerSurface() {
       {hasMedia && buffering && playing ? (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <div className="relative flex h-12 w-12 items-center justify-center">
-            <span className="absolute inset-0 rounded-full border-2 border-accent/60 anim-pulse-ring" />
+            <span className="absolute inset-0 rounded-full border-2 border-accent anim-pulse-ring" />
             <span className="h-8 w-8 rounded-full border-2 border-line border-t-accent anim-spin" />
           </div>
         </div>
@@ -257,9 +269,10 @@ export function PlayerSurface() {
             e.stopPropagation();
             usePlayerStore.getState().togglePlay();
           }}
-          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-line bg-elevated/90 p-4 text-ink shadow-2xl transition-transform duration-200 hover:scale-105 active:scale-95"
+          aria-label="Play"
+          className="anim-pop-in ui-glass-strong absolute left-1/2 top-1/2 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-line-strong text-ink transition-transform duration-200 hover:scale-110 active:scale-95"
         >
-          <NamedIcon name="play" size={26} />
+          <NamedIcon name="play" size={28} className="translate-x-[1px] text-accent" />
         </button>
       ) : null}
 
@@ -284,24 +297,24 @@ function DoubleTapOverlay({ notice }: { notice: DoubleTapNotice | null }) {
       <div
         className={`anim-doubletap flex flex-col items-center justify-center gap-1.5 px-12 py-10 ${
           isRight
-            ? 'rounded-l-full bg-gradient-to-l from-white/10 via-accent/15 to-transparent'
-            : 'rounded-r-full bg-gradient-to-r from-white/10 via-accent/15 to-transparent'
+            ? 'rounded-l-full bg-gradient-to-l from-white/15 to-transparent'
+            : 'rounded-r-full bg-gradient-to-r from-white/15 to-transparent'
         }`}
       >
         <div className="flex items-center text-accent">
           {isRight ? (
             <>
               <NamedIcon name="chevronRight" size={30} />
-              <NamedIcon name="chevronRight" size={30} className="-ml-4 text-accent/80" />
+              <NamedIcon name="chevronRight" size={30} className="-ml-4 opacity-75" />
             </>
           ) : (
             <>
-              <NamedIcon name="chevronLeft" size={30} className="-mr-4 text-accent/80" />
+              <NamedIcon name="chevronLeft" size={30} className="-mr-4 opacity-75" />
               <NamedIcon name="chevronLeft" size={30} />
             </>
           )}
         </div>
-        <span className="mono-time text-base font-bold tracking-wide text-ink drop-shadow-md">
+        <span className="mono-time text-[16px] font-bold tracking-wide text-ink drop-shadow-md">
           {isRight ? `+${notice.seconds}s` : `-${notice.seconds}s`}
         </span>
       </div>
@@ -372,7 +385,7 @@ function DropOverlay() {
   const dragOver = usePlayerStore((s) => s.dragOver);
   if (!dragOver) return null;
   return (
-    <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center bg-black/60">
+    <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center bg-overlay backdrop-blur-[2px]">
       <div className="flex flex-col items-center gap-3 rounded-md2 border-2 border-dashed border-accent px-14 py-10">
         <NamedIcon name="download" size={30} className="text-accent" />
         <span className="text-sm tracking-wide text-ink">Drop to open</span>
@@ -387,73 +400,89 @@ function EmptyState() {
   const recentList = recent.slice(0, 6);
 
   return (
-    <div className="absolute inset-0 z-10 flex items-center justify-center px-8">
-      <div className="flex w-full max-w-lg flex-col items-center">
-        <NamedIcon name="brand" size={44} className="mb-4 text-accent" />
-        <h1 className="mb-1 text-xl font-semibold tracking-[0.28em] text-ink">ANKYLO</h1>
-        <p className="mb-8 text-center text-xs leading-relaxed text-muted">
-          Every format mpv can decode. Drop a file anywhere, or open one below.
+    <div className="absolute inset-0 z-10 flex items-center justify-center overflow-hidden px-6">
+      {/* Living dual aurora background + subtle dot texture */}
+      <div aria-hidden="true" className="ambient-grid pointer-events-none absolute inset-0" />
+      <div
+        aria-hidden="true"
+        className="anim-orb-a pointer-events-none absolute -top-24 left-[18%] h-[420px] w-[520px] rounded-full blur-[110px]"
+        style={{ background: 'var(--color-accent-glow)', opacity: 0.42 }}
+      />
+      <div
+        aria-hidden="true"
+        className="anim-orb-b pointer-events-none absolute -bottom-28 right-[14%] h-[380px] w-[480px] rounded-full blur-[110px]"
+        style={{ background: 'var(--color-accent-dim)', opacity: 0.9 }}
+      />
+
+      <div className="relative flex w-full max-w-xl flex-col items-center">
+        <div className="anim-fade-up anim-logo-breathe mb-5 flex h-20 w-20 items-center justify-center rounded-2xl border border-accent-border bg-accent-dim text-accent backdrop-blur-md">
+          <NamedIcon name="brand" size={40} />
+        </div>
+
+        <h1 className="anim-fade-up anim-delay-1 mb-1.5 text-2xl font-bold tracking-[0.3em] text-ink">
+          ANKYLO
+        </h1>
+        <p className="anim-fade-up anim-delay-1 mb-8 max-w-sm text-center text-xs leading-relaxed text-muted">
+          Universal media player powered by libmpv &amp; FFmpeg. Drop any video or audio file anywhere to start playing.
         </p>
 
-        <div className="mb-8 flex items-center gap-2">
-          <button
-            onClick={() => void browseAndOpen(false)}
-            className="flex items-center gap-2 rounded-md2 border border-accent bg-accent px-4 py-2 text-xs font-semibold text-base transition-all duration-fast hover:brightness-110 active:scale-95"
-          >
+        <div className="anim-fade-up anim-delay-2 mb-8 flex flex-wrap items-center justify-center gap-2.5">
+          <button onClick={() => void browseAndOpen(false)} className="ui-btn-primary">
             <NamedIcon name="open" size={15} />
             Open file
           </button>
-          <button
-            onClick={() => void browseFolderAndOpen()}
-            className="flex items-center gap-2 rounded-md2 border border-line bg-elevated px-4 py-2 text-xs font-medium text-ink transition-all duration-fast hover:border-accent hover:bg-white/12 active:scale-95"
-          >
+          <button onClick={() => void browseFolderAndOpen()} className="ui-btn-soft">
             <NamedIcon name="folder" size={15} />
-            Folder
+            Open folder
           </button>
-          <button
-            onClick={() => setUrlOpen(true)}
-            className="flex items-center gap-2 rounded-md2 border border-line bg-elevated px-4 py-2 text-xs font-medium text-ink transition-all duration-fast hover:border-accent hover:bg-white/12 active:scale-95"
-          >
+          <button onClick={() => setUrlOpen(true)} className="ui-btn-soft">
             <NamedIcon name="globe" size={15} />
-            URL
+            Stream URL
           </button>
         </div>
 
         {recentList.length > 0 ? (
-          <div className="w-full">
-            <div className="mb-2 flex items-center gap-1.5 text-[10px] uppercase tracking-widest text-faint">
+          <div className="anim-fade-up anim-delay-3 w-full">
+            <div className="mb-2 flex items-center gap-1.5 px-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-faint">
               <NamedIcon name="history" size={12} />
               Recent
             </div>
-            <div className="overflow-hidden rounded-md2 border border-line">
+            <div className="ui-glass overflow-hidden rounded-2xl border border-line">
               {recentList.map((r) => (
                 <button
                   key={r.path}
                   onClick={() => void openRecent(r.path, r.title)}
-                  className="flex w-full items-center gap-2.5 border-b border-line bg-surface px-3 py-2 text-left text-xs text-muted transition-colors duration-fast last:border-0 hover:bg-elevated hover:text-ink"
+                  className="group flex w-full items-center gap-3 border-b border-line px-3.5 py-2.5 text-left text-xs text-muted transition-colors duration-150 last:border-0 hover:bg-hover hover:text-ink"
                 >
-                  <NamedIcon name="fileVideo" size={14} className="shrink-0 text-faint" />
-                  <span className="truncate">{r.title}</span>
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-subtle text-faint transition-colors duration-150 group-hover:bg-accent-dim group-hover:text-accent">
+                    <NamedIcon name="fileVideo" size={14} />
+                  </span>
+                  <span className="flex-1 truncate font-medium">{r.title}</span>
+                  <NamedIcon
+                    name="chevronRight"
+                    size={13}
+                    className="shrink-0 text-faint opacity-0 transition-all duration-150 group-hover:translate-x-0.5 group-hover:text-accent group-hover:opacity-100"
+                  />
                 </button>
               ))}
             </div>
           </div>
         ) : null}
 
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[10px] text-faint">
+        <div className="anim-fade-up anim-delay-4 mt-8 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[10px] text-faint">
           {[
-            ['Space', 'play'],
-            ['← →', 'seek'],
-            ['Ctrl+K', 'commands'],
-            ['F', 'fullscreen'],
-            [', .', 'frame step'],
-            ['R', 'repeat'],
+            ['Space', 'Play'],
+            ['← →', 'Seek'],
+            ['Ctrl+K', 'Commands'],
+            ['F', 'Fullscreen'],
+            [', .', 'Frame step'],
+            ['R', 'Repeat'],
           ].map(([k, label]) => (
             <span key={k} className="flex items-center gap-1.5">
-              <kbd className="mono-time rounded-sm2 border border-line bg-elevated px-1.5 py-0.5 text-[10px] text-muted">
+              <kbd className="mono-time rounded-md border border-line bg-surface px-1.5 py-0.5 text-[10px] text-muted shadow-sm">
                 {k}
               </kbd>
-              {label}
+              <span>{label}</span>
             </span>
           ))}
         </div>

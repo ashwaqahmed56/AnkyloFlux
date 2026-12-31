@@ -26,6 +26,10 @@ export function useKeyboard(): void {
         if (s.urlOpen) { s.setUrlOpen(false); e.preventDefault(); return; }
         if (s.contextMenu) { s.closeContextMenu(); e.preventDefault(); return; }
         if (s.menu) { s.setMenu(null); e.preventDefault(); return; }
+        if (s.adjustmentsOpen) { s.setAdjustmentsOpen(false); e.preventDefault(); return; }
+        if (s.infoOpen) { s.setInfoOpen(false); e.preventDefault(); return; }
+        if (s.playlistOpen) { s.setPlaylistOpen(false); e.preventDefault(); return; }
+        if (document.fullscreenElement) { s.toggleFullscreen(); e.preventDefault(); return; }
         if (s.mini) { s.toggleMini(); e.preventDefault(); return; }
       }
 

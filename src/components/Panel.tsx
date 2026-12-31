@@ -19,7 +19,7 @@ export function Panel({
   return (
     <aside
       data-side-panel={name}
-      className="anim-slide-left absolute right-0 top-0 z-30 flex h-full flex-col border-l border-line bg-surface"
+      className="anim-slide-left ui-glass-strong absolute bottom-3 right-3 top-14 z-30 flex flex-col overflow-hidden rounded-2xl border border-line"
       style={{ width }}
     >
       <header className="flex items-center justify-between border-b border-line px-4 py-3">
@@ -30,12 +30,12 @@ export function Panel({
         <button
           onClick={onClose}
           aria-label="Close panel"
-          className="flex h-6 w-6 items-center justify-center rounded-sm2 text-faint transition-colors duration-fast hover:bg-white/14 hover:text-ink"
+          className="ui-btn-icon h-7 w-7"
         >
           <NamedIcon name="close" size={14} />
         </button>
       </header>
-      <div className="flex-1 overflow-y-auto px-4 pb-24 pt-4">{children}</div>
+      <div className="flex-1 overflow-y-auto px-4 pb-6 pt-4">{children}</div>
     </aside>
   );
 }

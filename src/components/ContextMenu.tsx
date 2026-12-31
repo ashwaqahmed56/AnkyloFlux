@@ -21,8 +21,8 @@ function Item({
   return (
     <button
       onClick={onClick}
-      className={`flex w-full items-center gap-2.5 rounded-sm2 px-2.5 py-1.5 text-left text-xs transition-colors duration-fast hover:bg-white/14 ${
-        danger ? 'text-red-300 hover:bg-red-400/10' : active ? 'text-accent' : 'text-muted hover:text-ink'
+      className={`ui-menu-item ${
+        danger ? 'text-danger hover:bg-danger-dim' : active ? 'bg-accent-dim text-accent' : 'text-muted hover:text-ink'
       }`}
     >
       {icon ? <NamedIcon name={icon} size={15} className="shrink-0" /> : null}
@@ -76,7 +76,7 @@ export function ContextMenu() {
   return (
     <div
       ref={ref}
-      className="anim-fade-up fixed z-50 w-[248px] rounded-md2 border border-line bg-elevated p-1.5 shadow-2xl on-media-popover"
+      className="anim-pop-in ui-glass-strong fixed z-50 w-[252px] rounded-2xl border border-line p-1.5"
       style={{ left: at.x || pos.x, top: at.y || pos.y }}
       onPointerDown={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.preventDefault()}

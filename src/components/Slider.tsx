@@ -59,7 +59,7 @@ export function Slider({ value, min, max, step = 1, onChange, className = '', la
         else if (e.key === 'End') onChange(max);
       }}
     >
-      <div className="relative h-[3px] w-full overflow-hidden rounded-full bg-white/12 transition-all duration-150 group-hover:h-[4px]">
+      <div className="relative h-[3px] w-full overflow-hidden rounded-full bg-track transition-all duration-150 group-hover:h-[4px]">
         <div
           className="absolute inset-y-0 left-0 rounded-full bg-accent transition-[width] duration-75"
           style={{ width: `${pct * 100}%` }}

@@ -10,4 +10,6 @@ test videos
 *.tsbuildinfo
 github-upload
 Ankylo-GitHub
+.android-deps
+dist-apk
 

@@ -21,6 +21,8 @@ import { AboutDialog } from './components/AboutDialog';
 import { MiniPlayer } from './components/MiniPlayer';
 import { Toasts } from './components/Toasts';
 import { DownloadBar } from './components/DownloadBar';
+import { UpdateBanner } from './components/UpdateBanner';
+import { useUpdaterStore } from './state/updaterStore';
 
 export default function App() {
   const theme = useSettingsStore((s) => s.theme);
@@ -31,7 +33,7 @@ export default function App() {
   useKeyboard();
   useIdleHide();
   useDragDrop();
-  useVideoRect(isDesktop && hasMedia);
+  useVideoRect(hasMedia && isDesktop);
 
   useEffect(() => {
     bindEngine();
@@ -41,6 +43,9 @@ export default function App() {
     const root = document.documentElement;
     root.dataset.theme = theme;
     root.dataset.accent = accent;
+    root.style.colorScheme = theme;
+    const meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta) meta.setAttribute('content', theme);
   }, [theme, accent]);
 
   useEffect(() => {
@@ -63,11 +68,17 @@ export default function App() {
         .then((m) => m.invoke('diag', { msg }))
         .catch(() => undefined);
     };
-    window.addEventListener('error', (e) => report(`JS error: ${e.message} @${e.filename}:${e.lineno}`));
-    window.addEventListener('unhandledrejection', (e) =>
-      report(`JS rejection: ${String(e.reason)}`),
-    );
+    const onError = (e: ErrorEvent) =>
+      report(`JS error: ${e.message} @${e.filename}:${e.lineno}`);
+    const onReject = (e: PromiseRejectionEvent) =>
+      report(`JS rejection: ${String(e.reason)}`);
+    window.addEventListener('error', onError);
+    window.addEventListener('unhandledrejection', onReject);
     void report('handlers installed');
+    return () => {
+      window.removeEventListener('error', onError);
+      window.removeEventListener('unhandledrejection', onReject);
+    };
   }, []);
 
   useEffect(() => {
@@ -88,6 +99,7 @@ export default function App() {
   useEffect(() => {
     if (!isDesktop) return;
     let unlistenDrop: (() => void) | undefined;
+    let cancelled = false;
 
     void (async () => {
       const { getCurrentWebview } = await import('@tauri-apps/api/webview');
@@ -101,10 +113,14 @@ export default function App() {
           usePlayerStore.getState().setDragOver(false);
         }
       });
-      unlistenDrop = stop;
+      if (cancelled) stop();
+      else unlistenDrop = stop;
     })();
 
-    return () => unlistenDrop?.();
+    return () => {
+      cancelled = true;
+      unlistenDrop?.();
+    };
   }, []);
 
   useEffect(() => {
@@ -123,6 +139,11 @@ export default function App() {
     engine.setMuted(s.muted);
     const st = useSettingsStore.getState();
     engine.setSpeed(st.defaultSpeed);
+    s.applySubStyle();
+    if (isDesktop) {
+      const t = window.setTimeout(() => void useUpdaterStore.getState().check(true), 3000);
+      return () => window.clearTimeout(t);
+    }
   }, []);
 
   return (
@@ -148,6 +169,7 @@ export default function App() {
       <SettingsDialog />
       <AboutDialog />
       <UrlDialog />
+      <UpdateBanner />
       <Toasts />
     </div>
   );

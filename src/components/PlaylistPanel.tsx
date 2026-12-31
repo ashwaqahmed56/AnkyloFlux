@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { usePlaylistStore } from '../state/playlistStore';
 import { usePlayerStore } from '../state/playerStore';
-import { openPaths } from '../state/paths';
 import { browseAndOpen, browseFolderAndOpen, openRecent } from '../state/openFile';
 import { NamedIcon } from '../icons';
 import { Panel } from './Panel';
@@ -28,20 +27,20 @@ export function PlaylistPanel() {
       <div className="mb-3 flex items-center gap-1.5">
         <button
           onClick={() => void browseAndOpen(true)}
-          className="flex flex-1 items-center justify-center gap-1.5 rounded-sm2 border border-line py-1.5 text-[11px] text-muted transition-colors duration-fast hover:bg-white/12 hover:text-ink"
+          className="ui-segment ui-segment-idle flex flex-1 items-center justify-center gap-1.5 py-1.5"
         >
           <NamedIcon name="plus" size={13} /> Add
         </button>
         <button
           onClick={() => void browseFolderAndOpen()}
-          className="flex flex-1 items-center justify-center gap-1.5 rounded-sm2 border border-line py-1.5 text-[11px] text-muted transition-colors duration-fast hover:bg-white/12 hover:text-ink"
+          className="ui-segment ui-segment-idle flex flex-1 items-center justify-center gap-1.5 py-1.5"
         >
           <NamedIcon name="folder" size={13} /> Folder
         </button>
         {items.length > 0 ? (
           <button
             onClick={clear}
-            className="flex items-center justify-center rounded-sm2 border border-line px-2 py-1.5 text-faint transition-colors duration-fast hover:border-red-400/40 hover:text-red-300"
+            className="flex items-center justify-center rounded-lg border border-line px-2 py-1.5 text-faint transition-colors duration-150 hover:border-danger hover:bg-danger-dim hover:text-danger"
             title="Clear playlist"
           >
             <NamedIcon name="trash" size={13} />
@@ -74,9 +73,9 @@ export function PlaylistPanel() {
                 setDragIdx(null);
                 setOverIdx(null);
               }}
-              onClick={() => openPath(it.path, { title: it.title })}
+              onClick={() => openPath(it.path, { title: it.title, playlistIndex: i })}
               className={`group flex cursor-pointer items-center gap-2 border-b border-line px-2 py-1.5 text-left transition-colors duration-fast last:border-0 ${
-                i === index ? 'bg-accent-dim' : overIdx === i && dragIdx !== null ? 'bg-white/8' : 'hover:bg-white/12'
+                i === index ? 'bg-accent-dim' : overIdx === i && dragIdx !== null ? 'bg-hover' : 'hover:bg-hover'
               }`}
             >
               <NamedIcon name="grip" size={13} className="shrink-0 cursor-grab text-faint opacity-0 transition-opacity duration-fast group-hover:opacity-100" />
@@ -88,7 +87,7 @@ export function PlaylistPanel() {
                   e.stopPropagation();
                   remove(it.id);
                 }}
-                className="flex h-5 w-5 items-center justify-center rounded-sm2 text-faint opacity-0 transition-all duration-fast hover:bg-white/14 hover:text-ink group-hover:opacity-100"
+                className="flex h-5 w-5 items-center justify-center rounded-sm2 text-faint opacity-0 transition-all duration-fast hover:bg-hover hover:text-ink group-hover:opacity-100"
                 title="Remove"
               >
                 <NamedIcon name="close" size={11} />
@@ -115,7 +114,7 @@ export function PlaylistPanel() {
           <div
             key={r.path}
             onClick={() => void openRecent(r.path, r.title)}
-            className="group flex cursor-pointer items-center gap-2 border-b border-line px-2 py-1.5 transition-colors duration-fast last:border-0 hover:bg-white/12"
+            className="group flex cursor-pointer items-center gap-2 border-b border-line px-2 py-1.5 transition-colors duration-fast last:border-0 hover:bg-hover"
           >
             <NamedIcon name="clock" size={12} className="shrink-0 text-faint" />
             <span className="flex-1 truncate text-[11px] text-muted group-hover:text-ink">{r.title}</span>
@@ -124,7 +123,7 @@ export function PlaylistPanel() {
                 e.stopPropagation();
                 removeRecent(r.path);
               }}
-              className="flex h-5 w-5 items-center justify-center rounded-sm2 text-faint opacity-0 transition-all duration-fast hover:bg-white/14 hover:text-ink group-hover:opacity-100"
+              className="flex h-5 w-5 items-center justify-center rounded-sm2 text-faint opacity-0 transition-all duration-fast hover:bg-hover hover:text-ink group-hover:opacity-100"
             >
               <NamedIcon name="close" size={11} />
             </button>
@@ -136,11 +135,8 @@ export function PlaylistPanel() {
       </div>
 
       <button
-        onClick={() => {
-          const url = window.prompt('Open URL (HLS / DASH / HTTP):');
-          if (url) openPaths([url.trim()]);
-        }}
-        className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-sm2 border border-line py-2 text-[11px] text-muted transition-colors duration-fast hover:bg-white/12 hover:text-ink"
+        onClick={() => usePlayerStore.getState().setUrlOpen(true)}
+        className="ui-btn-soft mt-4 w-full"
       >
         <NamedIcon name="globe" size={13} />
         Open stream URL

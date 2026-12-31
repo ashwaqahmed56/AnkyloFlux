@@ -39,7 +39,7 @@ export function MiniPlayer() {
   return (
     <div
       ref={nodeRef}
-      className="fixed left-0 top-0 z-[60] flex flex-col overflow-hidden rounded-md2 border border-line bg-surface shadow-2xl"
+      className="anim-pop-in ui-glass-strong fixed left-0 top-0 z-[60] flex flex-col overflow-hidden rounded-2xl border border-line"
       style={{ width: W, height: H, willChange: 'transform' }}
       onPointerDown={(e) => e.stopPropagation()}
       onContextMenu={(e) => {
@@ -76,7 +76,7 @@ export function MiniPlayer() {
         <button
           onClick={() => usePlayerStore.getState().toggleMini()}
           title="Restore"
-          className="flex h-5 w-5 items-center justify-center rounded-sm2 text-faint hover:bg-white/14 hover:text-ink"
+          className="flex h-5 w-5 items-center justify-center rounded-sm2 text-faint hover:bg-hover hover:text-ink"
         >
           <NamedIcon name="chevronDown" size={12} />
         </button>
@@ -100,12 +100,12 @@ export function MiniPlayer() {
       <div className="flex h-9 items-center gap-2 border-t border-line px-2.5">
         <button
           onClick={() => usePlayerStore.getState().togglePlay()}
-          className="flex h-6 w-6 items-center justify-center rounded-sm2 text-ink transition-colors duration-fast hover:bg-white/14"
+          className="flex h-6 w-6 items-center justify-center rounded-sm2 text-ink transition-colors duration-fast hover:bg-hover"
         >
           <NamedIcon name={playing ? 'pause' : 'play'} size={15} />
         </button>
         <span className="mono-time text-[10px] text-muted">{formatTime(time)}</span>
-        <div className="relative h-1 flex-1 overflow-hidden rounded-full bg-white/12">
+        <div className="relative h-1 flex-1 overflow-hidden rounded-full bg-track">
           <div className="absolute inset-y-0 left-0 bg-accent" style={{ width: `${pct}%` }} />
         </div>
         <span className="mono-time text-[10px] text-faint">{formatTime(duration)}</span>

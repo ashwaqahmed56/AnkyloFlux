@@ -40,7 +40,11 @@ export function formatDelay(ms: number): string {
 
 export function fileNameOf(path: string): string {
   const clean = path.split('\\').pop()?.split('/').pop() ?? path;
-  return decodeURIComponent(clean);
+  try {
+    return decodeURIComponent(clean);
+  } catch {
+    return clean;
+  }
 }
 
 export function extOf(path: string): string {

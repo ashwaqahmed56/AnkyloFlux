@@ -11,9 +11,9 @@ import { APP_INFO } from './AboutDialog';
 
 function Modal({ children, onClose, width = 600 }: { children: React.ReactNode; onClose: () => void; width?: number }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-6" onPointerDown={onClose}>
+    <div role="dialog" aria-modal="true" className="anim-fade-in fixed inset-0 z-50 flex items-center justify-center bg-overlay p-6 backdrop-blur-sm" onPointerDown={onClose}>
       <div
-        className="anim-pop-in max-h-[86vh] w-full overflow-hidden rounded-md2 border border-line bg-surface shadow-2xl"
+        className="anim-pop-in ui-modal max-h-[86vh] w-full overflow-hidden rounded-2xl border border-line"
         style={{ width }}
         onPointerDown={(e) => e.stopPropagation()}
       >
@@ -66,7 +66,7 @@ function ShortcutRow({ id, title, keys }: { id: string; title: string; keys: str
   const isDefault = (DEFAULT_SHORTCUTS[id] ?? []).join(',') === (keys ?? []).join(',');
 
   return (
-    <div className="flex items-center justify-between border-b border-line/50 py-1.5">
+    <div className="flex items-center justify-between border-b border-line py-1.5">
       <span className="text-[11px] text-muted">{title}</span>
       <div className="flex items-center gap-1.5">
         <button
@@ -74,7 +74,7 @@ function ShortcutRow({ id, title, keys }: { id: string; title: string; keys: str
           className={`mono-time min-w-[92px] rounded-sm2 border px-2 py-1 text-[10px] transition-colors duration-fast ${
             capturing
               ? 'border-accent bg-accent-dim text-accent'
-              : 'border-line text-ink hover:bg-white/12'
+              : 'border-line text-ink hover:bg-hover'
           }`}
         >
           {capturing ? 'Press keys…' : keys.length ? keys.join(', ') : '—'}
@@ -83,7 +83,7 @@ function ShortcutRow({ id, title, keys }: { id: string; title: string; keys: str
           <button
             onClick={() => setShortcut(id, DEFAULT_SHORTCUTS[id] ?? [])}
             title="Reset shortcut"
-            className="flex h-6 w-6 items-center justify-center rounded-sm2 text-faint transition-colors duration-fast hover:bg-white/12 hover:text-accent"
+            className="flex h-6 w-6 items-center justify-center rounded-sm2 text-faint transition-colors duration-fast hover:bg-hover hover:text-accent"
           >
             <NamedIcon name="rotate" size={12} />
           </button>
@@ -125,7 +125,7 @@ export function SettingsDialog() {
           <NamedIcon name="gear" size={15} className="text-accent" />
           Settings
         </div>
-        <button onClick={close} className="flex h-7 w-7 items-center justify-center rounded-sm2 text-faint hover:bg-white/14 hover:text-ink">
+        <button onClick={close} className="ui-btn-icon h-7 w-7">
           <NamedIcon name="close" size={14} />
         </button>
       </header>
@@ -140,7 +140,7 @@ export function SettingsDialog() {
                   key={t}
                   onClick={() => setTheme(t)}
                   className={`rounded-sm2 border px-3 py-1 text-[11px] capitalize transition-colors duration-fast ${
-                    theme === t ? 'border-accent bg-accent-dim text-accent' : 'border-line text-muted hover:bg-white/12 hover:text-ink'
+                    theme === t ? 'border-accent bg-accent-dim text-accent' : 'border-line text-muted hover:bg-hover hover:text-ink'
                   }`}
                 >
                   {t}
@@ -182,7 +182,7 @@ export function SettingsDialog() {
                     usePlayerStore.getState().applyHwdec();
                   }}
                   className={`rounded-sm2 border px-2.5 py-1 text-[11px] transition-colors duration-fast ${
-                    hwdec === o.value ? 'border-accent bg-accent-dim text-accent' : 'border-line text-muted hover:bg-white/12 hover:text-ink'
+                    hwdec === o.value ? 'border-accent bg-accent-dim text-accent' : 'border-line text-muted hover:bg-hover hover:text-ink'
                   }`}
                 >
                   {o.label}
@@ -205,7 +205,7 @@ export function SettingsDialog() {
                     usePlayerStore.getState().applyToneMap();
                   }}
                   className={`rounded-sm2 border px-2.5 py-1 text-[11px] transition-colors duration-fast ${
-                    tonemap === o.value ? 'border-accent bg-accent-dim text-accent' : 'border-line text-muted hover:bg-white/12 hover:text-ink'
+                    tonemap === o.value ? 'border-accent bg-accent-dim text-accent' : 'border-line text-muted hover:bg-hover hover:text-ink'
                   }`}
                 >
                   {o.label}
@@ -232,7 +232,7 @@ export function SettingsDialog() {
                   className={`rounded-sm2 border px-3 py-1 text-[11px] transition-colors duration-fast ${
                     clickToPlayPause === o.value
                       ? 'border-accent bg-accent-dim text-accent'
-                      : 'border-line text-muted hover:bg-white/12 hover:text-ink'
+                      : 'border-line text-muted hover:bg-hover hover:text-ink'
                   }`}
                 >
                   {o.label}
@@ -257,7 +257,7 @@ export function SettingsDialog() {
                   className={`rounded-sm2 border px-3 py-1 text-[11px] transition-colors duration-fast ${
                     doubleTapSeek === o.value
                       ? 'border-accent bg-accent-dim text-accent'
-                      : 'border-line text-muted hover:bg-white/12 hover:text-ink'
+                      : 'border-line text-muted hover:bg-hover hover:text-ink'
                   }`}
                 >
                   {o.label}
@@ -280,7 +280,7 @@ export function SettingsDialog() {
                   className={`rounded-sm2 border px-2.5 py-1 text-[11px] transition-colors duration-fast ${
                     doubleTapSeekSeconds === sec
                       ? 'border-accent bg-accent-dim text-accent'
-                      : 'border-line text-muted hover:bg-white/12 hover:text-ink'
+                      : 'border-line text-muted hover:bg-hover hover:text-ink'
                   } ${!doubleTapSeek ? 'cursor-not-allowed opacity-40' : ''}`}
                 >
                   {sec}s
@@ -305,16 +305,16 @@ export function SettingsDialog() {
         </Section>
 
         <Section title="About & Developer">
-          <div className="rounded-md2 border border-line bg-elevated/40 p-3.5">
+          <div className="rounded-md2 border border-line bg-subtle p-3.5">
             <div className="flex items-center justify-between gap-3 mb-3">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-accent/40 bg-accent-dim font-bold text-accent">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-accent-border bg-accent-dim font-bold text-accent">
                   <span className="mono-time text-xs font-semibold">AA</span>
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-semibold text-ink">{APP_INFO.developer.name}</span>
-                    <span className="rounded border border-accent/30 bg-accent-dim px-1.5 py-0.2 text-[9px] font-medium text-accent">
+                    <span className="rounded border border-accent-border bg-accent-dim px-1.5 py-0.2 text-[9px] font-medium text-accent">
                       Developer
                     </span>
                   </div>
@@ -329,7 +329,7 @@ export function SettingsDialog() {
                   close();
                   usePlayerStore.getState().setAboutOpen(true);
                 }}
-                className="flex items-center gap-1.5 rounded-sm2 border border-line bg-white/5 px-2.5 py-1 text-[11px] text-muted transition-colors duration-fast hover:border-accent hover:bg-accent-dim hover:text-accent"
+                className="flex items-center gap-1.5 rounded-sm2 border border-line bg-subtle px-2.5 py-1 text-[11px] text-muted transition-colors duration-fast hover:border-accent hover:bg-accent-dim hover:text-accent"
               >
                 <span>Full About</span>
                 <NamedIcon name="brand" size={13} />
@@ -339,7 +339,7 @@ export function SettingsDialog() {
             <div className="grid grid-cols-2 gap-2">
               <button
                 onClick={() => void openExternal(APP_INFO.developer.github)}
-                className="flex items-center justify-between rounded-sm2 border border-line bg-base px-2.5 py-1.5 text-left text-xs transition-colors duration-fast hover:border-accent hover:bg-accent-dim/30 hover:text-accent"
+                className="flex items-center justify-between rounded-sm2 border border-line bg-base px-2.5 py-1.5 text-left text-xs transition-colors duration-fast hover:border-accent hover:bg-accent-dim hover:text-accent"
               >
                 <div className="flex items-center gap-2 truncate">
                   <NamedIcon name="github" size={14} className="text-muted" />
@@ -350,7 +350,7 @@ export function SettingsDialog() {
 
               <button
                 onClick={() => void openExternal(APP_INFO.developer.linkedin)}
-                className="flex items-center justify-between rounded-sm2 border border-line bg-base px-2.5 py-1.5 text-left text-xs transition-colors duration-fast hover:border-accent hover:bg-accent-dim/30 hover:text-accent"
+                className="flex items-center justify-between rounded-sm2 border border-line bg-base px-2.5 py-1.5 text-left text-xs transition-colors duration-fast hover:border-accent hover:bg-accent-dim hover:text-accent"
               >
                 <div className="flex items-center gap-2 truncate">
                   <NamedIcon name="linkedin" size={14} className="text-[#0a84e3]" />
@@ -366,12 +366,12 @@ export function SettingsDialog() {
           <span className="mono-time text-[10px] text-faint">
             Ankylo 0.1.0 · {isDesktop ? 'libmpv + bundled FFmpeg' : 'browser engine'}
           </span>
-          <button
-            onClick={close}
-            className="rounded-sm2 border border-line px-3 py-1 text-[11px] text-muted transition-colors duration-fast hover:bg-white/12 hover:text-ink"
-          >
-            Close
-          </button>
+            <button
+              onClick={close}
+              className="ui-segment ui-segment-idle px-3.5"
+            >
+              Close
+            </button>
         </div>
       </div>
     </Modal>
@@ -414,7 +414,7 @@ export function UrlDialog() {
         </p>
       </div>
       <div className="flex justify-end gap-2 border-t border-line px-5 py-3">
-        <button onClick={close} className="rounded-sm2 border border-line px-3 py-1.5 text-[11px] text-muted hover:bg-white/12 hover:text-ink">
+        <button onClick={close} className="rounded-sm2 border border-line px-3 py-1.5 text-[11px] text-muted hover:bg-hover hover:text-ink">
           Cancel
         </button>
         <button
@@ -424,7 +424,7 @@ export function UrlDialog() {
             setUrl('');
             close();
           }}
-          className="rounded-sm2 border border-accent bg-accent-dim px-3 py-1.5 text-[11px] text-accent transition-colors duration-fast hover:bg-accent hover:text-base disabled:opacity-40"
+          className="rounded-sm2 border border-accent bg-accent-dim px-3 py-1.5 text-[11px] text-accent transition-colors duration-fast hover:bg-accent hover:text-accent-ink disabled:opacity-40"
         >
           Open
         </button>

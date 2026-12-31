@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { NamedIcon } from '../icons';
 import { formatDelay, formatTime } from '../utils/format';
 import { usePlayerStore } from '../state/playerStore';
@@ -21,12 +22,12 @@ export function ControlsBar() {
   return (
     <div
       id="ankylo-controls"
-      className={`absolute inset-x-0 bottom-0 z-30 select-none bg-gradient-to-t from-black/90 via-black/45 to-transparent px-3 pb-2.5 pt-10 transition-opacity duration-200 ${
-        visible ? 'opacity-100' : 'pointer-events-none opacity-0'
+      className={`absolute inset-x-0 bottom-0 z-30 select-none bg-gradient-to-t from-black/85 via-black/35 to-transparent px-3 pb-3 pt-10 transition-all duration-300 ease-out ${
+        visible ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-2.5 opacity-0'
       } ${hasMedia ? '' : 'hidden'}`}
     >
       {hasMedia ? (
-        <div className="on-media mx-auto max-w-[1500px]">
+        <div className="on-media ui-glass mx-auto max-w-[1440px] rounded-2xl border border-line px-3.5 pb-2 pt-1.5">
           <SeekBar />
           <div className="mt-1 flex items-center gap-0.5">
             <Btn
@@ -118,7 +119,7 @@ function ActiveMenu() {
         className="fixed inset-0 z-30"
         onPointerDown={() => usePlayerStore.getState().setMenu(null)}
       />
-      <div className="on-media-popover anim-pop-in absolute bottom-full right-3 z-40 mb-1 w-64 rounded-md2 border border-line bg-elevated p-2 shadow-2xl">
+      <div className="on-media-popover anim-pop-in absolute bottom-full right-3 z-40 mb-2 max-h-[70vh] w-64 overflow-y-auto rounded-2xl border border-line p-2">
         {menu === 'speed' ? <SpeedMenu /> : null}
         {menu === 'audio' ? <AudioMenu /> : null}
         {menu === 'sub' ? <SubMenu /> : null}
@@ -148,10 +149,12 @@ function Btn({
       onClick={onClick}
       title={label}
       aria-label={label}
-      className={`flex h-8 w-8 items-center justify-center rounded-sm2 transition-all duration-fast active:scale-90 ${
-        active || prominent
-          ? 'text-accent hover:bg-accent-dim'
-          : 'text-ink hover:bg-white/14'
+      className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition-all duration-150 ease-out active:scale-90 ${
+        prominent
+          ? 'bg-accent text-accent-ink shadow-md hover:brightness-110'
+          : active
+          ? 'bg-accent-dim text-accent hover:brightness-110'
+          : 'text-ink hover:bg-hover'
       }`}
     >
       <NamedIcon name={icon} size={size} />
@@ -203,7 +206,7 @@ function SpeedButton() {
       onClick={() => usePlayerStore.getState().setMenu(active ? null : 'speed')}
       title="Playback speed (Ctrl+Up/Down)"
       className={`mono-time flex h-8 items-center rounded-sm2 px-2 text-xs transition-colors duration-fast ${
-        active || speed !== 1 ? 'text-accent hover:bg-accent-dim' : 'text-ink hover:bg-white/14'
+        active || speed !== 1 ? 'text-accent hover:bg-accent-dim' : 'text-ink hover:bg-hover'
       }`}
     >
       {Number.isInteger(speed) ? speed.toFixed(1) : speed.toFixed(2)}×
@@ -221,7 +224,7 @@ function SubButton() {
       onClick={() => usePlayerStore.getState().setMenu(active ? null : 'sub')}
       title="Subtitles (J)"
       className={`flex h-8 w-8 items-center justify-center rounded-sm2 transition-colors duration-fast ${
-        active || (subId !== null && subs.length > 0) ? 'text-accent hover:bg-accent-dim' : 'text-ink hover:bg-white/14'
+        active || (subId !== null && subs.length > 0) ? 'text-accent hover:bg-accent-dim' : 'text-ink hover:bg-hover'
       }`}
     >
       <NamedIcon name="subtitle" size={19} />
@@ -238,7 +241,7 @@ function AudioButton() {
       onClick={() => usePlayerStore.getState().setMenu(active ? null : 'audio')}
       title="Audio track (A)"
       className={`flex h-8 w-8 items-center justify-center rounded-sm2 transition-colors duration-fast ${
-        active || audio.length > 0 ? 'text-accent hover:bg-accent-dim' : 'text-ink hover:bg-white/14'
+        active || audio.length > 0 ? 'text-accent hover:bg-accent-dim' : 'text-ink hover:bg-hover'
       }`}
     >
       <NamedIcon name="audioTrack" size={19} />
@@ -255,7 +258,7 @@ function AspectButton() {
       onClick={() => usePlayerStore.getState().setMenu(active ? null : 'aspect')}
       title="Aspect ratio (T)"
       className={`flex h-8 w-8 items-center justify-center rounded-sm2 transition-colors duration-fast ${
-        active || aspect !== 'auto' ? 'text-accent hover:bg-accent-dim' : 'text-ink hover:bg-white/14'
+        active || aspect !== 'auto' ? 'text-accent hover:bg-accent-dim' : 'text-ink hover:bg-hover'
       }`}
     >
       <NamedIcon name="aspect" size={19} />
@@ -279,8 +282,8 @@ function MenuRow({
   return (
     <button
       onClick={onClick}
-      className={`flex w-full items-center gap-2 rounded-sm2 px-2 py-1.5 text-left text-xs transition-colors duration-fast hover:bg-white/14 ${
-        active ? 'text-accent' : 'text-muted hover:text-ink'
+      className={`ui-menu-item ${
+        active ? 'bg-accent-dim text-accent' : 'text-muted hover:text-ink'
       }`}
     >
       {icon ? <NamedIcon name={icon} size={14} /> : null}
@@ -302,6 +305,12 @@ const SPEED_PRESETS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 3, 4];
 export function SpeedMenu() {
   const speed = usePlayerStore((s) => s.speed);
   const setSpeed = usePlayerStore((s) => s.setSpeed);
+  const [draft, setDraft] = useState(speed.toFixed(1));
+
+  useEffect(() => {
+    setDraft(speed.toFixed(1));
+  }, [speed]);
+
   return (
     <div>
       <SectionLabel>Speed</SectionLabel>
@@ -311,7 +320,7 @@ export function SpeedMenu() {
             key={sp}
             onClick={() => setSpeed(sp)}
             className={`mono-time rounded-sm2 py-1 text-center text-[11px] transition-colors duration-fast ${
-              Math.abs(speed - sp) < 0.001 ? 'bg-accent text-base' : 'text-muted hover:bg-white/14 hover:text-ink'
+              Math.abs(speed - sp) < 0.001 ? 'bg-accent text-accent-ink' : 'text-muted hover:bg-hover hover:text-ink'
             }`}
           >
             {sp}×
@@ -322,22 +331,37 @@ export function SpeedMenu() {
       <div className="flex items-center gap-2 px-2 pb-1">
         <button
           onClick={() => setSpeed(Math.max(0.1, speed - 0.1))}
-          className="flex h-6 w-6 items-center justify-center rounded-sm2 border border-line text-muted hover:bg-white/14 hover:text-ink"
+          className="flex h-6 w-6 items-center justify-center rounded-sm2 border border-line text-muted hover:bg-hover hover:text-ink"
         >
           <NamedIcon name="chevronLeft" size={13} />
         </button>
         <Slider value={speed} min={0.1} max={8} step={0.1} onChange={(v) => setSpeed(v)} label="Speed fine" />
         <button
           onClick={() => setSpeed(Math.min(8, speed + 0.1))}
-          className="flex h-6 w-6 items-center justify-center rounded-sm2 border border-line text-muted hover:bg-white/14 hover:text-ink"
+          className="flex h-6 w-6 items-center justify-center rounded-sm2 border border-line text-muted hover:bg-hover hover:text-ink"
         >
           <NamedIcon name="chevronRight" size={13} />
         </button>
         <input
           type="number"
-          value={speed.toFixed(1)}
+          min={0.1}
+          max={8}
+          value={draft}
           step={0.1}
-          onChange={(e) => setSpeed(parseFloat(e.target.value) || 1)}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => {
+            const parsed = parseFloat(draft);
+            if (Number.isFinite(parsed) && parsed > 0) setSpeed(parsed);
+            else setDraft(speed.toFixed(1));
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              const parsed = parseFloat(draft);
+              if (Number.isFinite(parsed) && parsed > 0) setSpeed(parsed);
+              else setDraft(speed.toFixed(1));
+              e.currentTarget.blur();
+            }
+          }}
           className="mono-time w-14 rounded-sm2 border border-line bg-base px-1 py-0.5 text-center text-[11px] text-ink outline-none focus:border-accent"
         />
       </div>
@@ -474,8 +498,8 @@ export function AspectMenu() {
             onClick={() => p.val === 1.0 ? resetZoom() : setZoom(p.val)}
             className={`flex-1 rounded-sm2 py-1 text-center text-[11px] font-medium transition-colors ${
               zoom === p.val
-                ? 'bg-accent font-semibold text-base'
-                : 'bg-white/8 text-muted hover:bg-white/14 hover:text-ink'
+                ? 'bg-accent font-semibold text-accent-ink'
+                : 'bg-subtle text-muted hover:bg-hover hover:text-ink'
             }`}
           >
             {p.label}

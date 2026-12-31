@@ -19,6 +19,7 @@ interface PlaylistState {
   recent: RecentFile[];
   addItem: (path: string, title?: string) => PlaylistItem;
   addMany: (paths: string[]) => void;
+  setIndex: (index: number) => void;
   remove: (id: string) => void;
   move: (from: number, to: number) => void;
   clear: () => void;
@@ -38,6 +39,11 @@ export const usePlaylistStore = create<PlaylistState>()(
       index: -1,
       recent: [],
       addItem: (path, title) => {
+        const existing = get().items.findIndex((i) => i.path === path);
+        if (existing >= 0) {
+          set({ index: existing });
+          return get().items[existing];
+        }
         const item: PlaylistItem = {
           id: `pl-${++itemSeq}-${Date.now()}`,
           title: title ?? path.split(/[\\/]/).pop() ?? path,
@@ -46,6 +52,10 @@ export const usePlaylistStore = create<PlaylistState>()(
         set((s) => ({ items: [...s.items, item], index: s.items.length }));
         return item;
       },
+      setIndex: (index) =>
+        set((s) => ({
+          index: index >= 0 && index < s.items.length ? index : s.index,
+        })),
       addMany: (paths) => {
         const items = paths.map((p) => ({
           id: `pl-${++itemSeq}-${Date.now()}`,

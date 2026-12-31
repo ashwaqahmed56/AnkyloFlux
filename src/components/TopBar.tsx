@@ -17,29 +17,33 @@ export function TopBar() {
   return (
     <header
       id="ankylo-topbar"
-      className={`absolute inset-x-0 top-0 z-30 flex items-center gap-3 px-4 py-3 transition-opacity duration-200 ${
-        hasMedia ? 'on-media bg-gradient-to-b from-black/75 to-transparent' : ''
-      } ${visible ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+      className={`absolute inset-x-0 top-0 z-30 flex items-center gap-2.5 px-4 py-2.5 transition-all duration-300 ease-out ${
+        hasMedia
+          ? 'on-media bg-gradient-to-b from-black/80 via-black/40 to-transparent'
+          : 'bg-transparent'
+      } ${visible ? 'translate-y-0 opacity-100' : 'pointer-events-none -translate-y-2 opacity-0'}`}
     >
       <button
         onClick={() => usePlayerStore.getState().setAboutOpen(true)}
         title="About Ankylo"
-        className="group flex items-center gap-2 rounded-sm2 px-1.5 py-1 transition-colors duration-fast hover:bg-white/10"
+        className="group flex items-center gap-2 rounded-lg px-2 py-1 transition-colors duration-150 hover:bg-hover"
       >
-        <NamedIcon name="brand" size={15} className="text-accent transition-transform duration-fast group-hover:scale-110" />
-        <span className="mono-time text-[10px] tracking-[0.3em] text-muted group-hover:text-ink">ANKYLO</span>
+        <span className="flex h-6 w-6 items-center justify-center rounded-md bg-accent-dim text-accent transition-transform duration-200 group-hover:scale-105">
+          <NamedIcon name="brand" size={14} />
+        </span>
+        <span className="mono-time text-[10px] font-semibold tracking-[0.28em] text-ink">ANKYLO</span>
       </button>
 
       {hasMedia ? (
         <>
-          <span className="text-line">/</span>
-          <span className="truncate text-[11px] text-muted">{fileName}</span>
+          <span className="text-line-strong">/</span>
+          <span className="truncate text-[11px] font-medium text-muted">{fileName}</span>
         </>
       ) : null}
 
       <div className="flex-1" />
 
-      <span className="mono-time hidden text-[9px] uppercase tracking-[0.18em] text-faint md:block">
+      <span className="mono-time hidden rounded-full border border-line bg-subtle px-2.5 py-0.5 text-[9px] uppercase tracking-[0.16em] text-faint md:inline-flex">
         {isDesktop ? 'libmpv · ffmpeg' : 'browser engine'}
       </span>
 
@@ -48,10 +52,10 @@ export function TopBar() {
           onClick={() => usePlayerStore.getState().startDownload()}
           title={downloading ? 'Download in progress' : 'Download this stream (Ctrl+Shift+S)'}
           disabled={downloading}
-          className={`flex h-7 items-center gap-1.5 rounded-sm2 px-2 text-[10px] transition-colors duration-fast ${
+          className={`flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-medium transition-colors duration-150 ${
             downloading
-              ? 'text-faint'
-              : 'text-accent hover:bg-accent-dim'
+              ? 'cursor-wait text-faint'
+              : 'bg-accent-dim text-accent hover:brightness-110'
           }`}
         >
           <NamedIcon name="download" size={14} />
@@ -59,34 +63,36 @@ export function TopBar() {
         </button>
       ) : null}
 
-      <button
-        onClick={() => void browseAndOpen(true)}
-        title="Open files"
-        className="flex h-7 w-7 items-center justify-center rounded-sm2 text-muted transition-colors duration-fast hover:bg-white/14 hover:text-ink"
-      >
-        <NamedIcon name="open" size={15} />
-      </button>
-      <button
-        onClick={() => usePlayerStore.getState().setPaletteOpen(true)}
-        title="Command palette (Ctrl+K)"
-        className="flex h-7 w-7 items-center justify-center rounded-sm2 text-muted transition-colors duration-fast hover:bg-white/14 hover:text-ink"
-      >
-        <NamedIcon name="search" size={15} />
-      </button>
-      <button
-        onClick={() => usePlayerStore.getState().setSettingsOpen(true)}
-        title="Settings (Ctrl+,)"
-        className="flex h-7 w-7 items-center justify-center rounded-sm2 text-muted transition-colors duration-fast hover:bg-white/14 hover:text-ink"
-      >
-        <NamedIcon name="gear" size={15} />
-      </button>
-      <button
-        onClick={() => usePlayerStore.getState().setAboutOpen(true)}
-        title="About Ankylo"
-        className="flex h-7 w-7 items-center justify-center rounded-sm2 text-muted transition-colors duration-fast hover:bg-white/14 hover:text-ink"
-      >
-        <NamedIcon name="info" size={15} />
-      </button>
+      <div className="flex items-center gap-0.5">
+        <button
+          onClick={() => void browseAndOpen(true)}
+          title="Open files (Ctrl+O)"
+          className="ui-btn-icon h-8 w-8"
+        >
+          <NamedIcon name="open" size={15} />
+        </button>
+        <button
+          onClick={() => usePlayerStore.getState().setPaletteOpen(true)}
+          title="Command palette (Ctrl+K)"
+          className="ui-btn-icon h-8 w-8"
+        >
+          <NamedIcon name="search" size={15} />
+        </button>
+        <button
+          onClick={() => usePlayerStore.getState().setSettingsOpen(true)}
+          title="Settings (Ctrl+,)"
+          className="ui-btn-icon group h-8 w-8"
+        >
+          <NamedIcon name="gear" size={15} className="transition-transform duration-300 group-hover:rotate-45" />
+        </button>
+        <button
+          onClick={() => usePlayerStore.getState().setAboutOpen(true)}
+          title="About Ankylo"
+          className="ui-btn-icon h-8 w-8"
+        >
+          <NamedIcon name="info" size={15} />
+        </button>
+      </div>
     </header>
   );
 }

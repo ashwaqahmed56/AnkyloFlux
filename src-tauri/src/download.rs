@@ -184,9 +184,7 @@ pub fn download(
         }
 
         for seg in &segments {
-            let part = fetch_text(&resolve(url, seg))?;
-            let (_m, nested, _) = parse_playlist(&part);
-            if !nested.is_empty() {
+            if is_playlist(seg) {
                 return Err("nested playlists are not supported".to_string());
             }
         }
@@ -199,6 +197,8 @@ pub fn download(
 
         for (i, seg) in segments.iter().enumerate() {
             if cancel.load(Ordering::Relaxed) {
+                drop(file);
+                let _ = std::fs::remove_file(&out_path);
                 return Err("cancelled".to_string());
             }
             let abs = resolve(url, seg);
@@ -206,18 +206,29 @@ pub fn download(
                 .set("User-Agent", "Ankylo/0.1")
                 .timeout(Duration::from_secs(60))
                 .call()
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| {
+                    let _ = std::fs::remove_file(&out_path);
+                    e.to_string()
+                })?;
             let mut reader = resp.into_reader();
             let mut buf = vec![0u8; 64 * 1024];
             loop {
                 if cancel.load(Ordering::Relaxed) {
+                    drop(file);
+                    let _ = std::fs::remove_file(&out_path);
                     return Err("cancelled".to_string());
                 }
-                let n = reader.read(&mut buf).map_err(|e| e.to_string())?;
+                let n = reader.read(&mut buf).map_err(|e| {
+                    let _ = std::fs::remove_file(&out_path);
+                    e.to_string()
+                })?;
                 if n == 0 {
                     break;
                 }
-                file.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+                file.write_all(&buf[..n]).map_err(|e| {
+                    let _ = std::fs::remove_file(&out_path);
+                    e.to_string()
+                })?;
                 received += n as u64;
             }
             emit(
@@ -262,13 +273,21 @@ pub fn download(
 
         loop {
             if cancel.load(Ordering::Relaxed) {
+                drop(file);
+                let _ = std::fs::remove_file(&out_path);
                 return Err("cancelled".to_string());
             }
-            let n = reader.read(&mut buf).map_err(|e| e.to_string())?;
+            let n = reader.read(&mut buf).map_err(|e| {
+                let _ = std::fs::remove_file(&out_path);
+                e.to_string()
+            })?;
             if n == 0 {
                 break;
             }
-            file.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+            file.write_all(&buf[..n]).map_err(|e| {
+                let _ = std::fs::remove_file(&out_path);
+                e.to_string()
+            })?;
             received += n as u64;
             if last_emit.elapsed() > Duration::from_millis(200) {
                 emit(app, &stem, received, total, false, None, None);

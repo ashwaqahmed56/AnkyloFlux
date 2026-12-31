@@ -44,9 +44,25 @@ mod enum_values {
     pub const MPV_EVENT_PROPERTY_CHANGE: c_int = 22;
     pub const MPV_EVENT_QUEUE_OVERFLOW: c_int = 24;
     pub const MPV_EVENT_HOOK: c_int = 25;
+
+    pub const MPV_END_FILE_REASON_EOF: c_int = 0;
+    pub const MPV_END_FILE_REASON_STOP: c_int = 2;
+    pub const MPV_END_FILE_REASON_QUIT: c_int = 3;
+    pub const MPV_END_FILE_REASON_ERROR: c_int = 4;
+    pub const MPV_END_FILE_REASON_REDIRECT: c_int = 5;
 }
 
 pub use enum_values::*;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct MpvEventEndFile {
+    pub reason: c_int,
+    pub error: c_int,
+    pub playlist_entry_id: i64,
+    pub playlist_insert_id: i64,
+    pub playlist_insert_num_entries: c_int,
+}
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -96,12 +112,8 @@ pub struct MpvNode {
     pub u: MpvNodeUnion,
 }
 
-#[repr(C)]
-pub struct MpvNodeMap {
-    pub num: c_int,
-    pub keys: *mut *mut c_char,
-    pub values: *mut MpvNode,
-}
+// Identical C layout to `mpv_node_list`: `num`, then `values`, then `keys`.
+pub type MpvNodeMap = MpvNodeList;
 
 type MpvCreateFn = unsafe extern "C" fn() -> *mut c_void;
 type MpvInitializeFn = unsafe extern "C" fn(*mut c_void) -> c_int;
@@ -110,11 +122,13 @@ type MpvSetOptionStringFn = unsafe extern "C" fn(*mut c_void, *const c_char, *co
 type MpvSetPropertyStringFn = unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> c_int;
 type MpvObservePropertyFn =
     unsafe extern "C" fn(*mut c_void, u64, *const c_char, c_int) -> c_int;
+type MpvCommandFn = unsafe extern "C" fn(*mut c_void, *const *const c_char) -> c_int;
 type MpvCommandStringFn = unsafe extern "C" fn(*mut c_void, *const c_char) -> c_int;
 type MpvGetPropertyFn =
     unsafe extern "C" fn(*mut c_void, *const c_char, c_int, *mut c_void) -> c_int;
 type MpvWaitEventFn = unsafe extern "C" fn(*mut c_void, f64) -> *mut MpvEvent;
 type MpvFreeFn = unsafe extern "C" fn(*mut c_void);
+type MpvFreeNodeContentsFn = unsafe extern "C" fn(*mut MpvNode);
 type MpvSetWakeupCallbackFn =
     unsafe extern "C" fn(*mut c_void, Option<extern "C" fn(*mut c_void)>, *mut c_void);
 type MpvRequestLogMessagesFn = unsafe extern "C" fn(*mut c_void, *const c_char);
@@ -127,10 +141,12 @@ struct MpvApi {
     set_option_string: MpvSetOptionStringFn,
     set_property_string: MpvSetPropertyStringFn,
     observe_property: MpvObservePropertyFn,
+    command: MpvCommandFn,
     command_string: MpvCommandStringFn,
     get_property: MpvGetPropertyFn,
     wait_event: MpvWaitEventFn,
     free: MpvFreeFn,
+    free_node_contents: MpvFreeNodeContentsFn,
     set_wakeup_callback: MpvSetWakeupCallbackFn,
     request_log_messages: MpvRequestLogMessagesFn,
 }
@@ -144,7 +160,9 @@ fn candidate_paths() -> Vec<String> {
         "mpv-1.dll",
         "libmpv-2.dll.0",
     ];
-    #[cfg(not(windows))]
+    #[cfg(target_os = "android")]
+    const NAMES: [&str; 2] = ["libmpv.so", "libmpv.so.2"];
+    #[cfg(all(not(windows), not(target_os = "android")))]
     const NAMES: [&str; 4] = ["libmpv.so.2", "libmpv.so", "libmpv.dylib", "libmpv.2.dylib"];
 
     let mut out = Vec::new();
@@ -184,10 +202,12 @@ fn load_library() -> Result<MpvApi, String> {
                         set_option_string: sym!("mpv_set_option_string", MpvSetOptionStringFn),
                         set_property_string: sym!("mpv_set_property_string", MpvSetPropertyStringFn),
                         observe_property: sym!("mpv_observe_property", MpvObservePropertyFn),
+                        command: sym!("mpv_command", MpvCommandFn),
                         command_string: sym!("mpv_command_string", MpvCommandStringFn),
                         get_property: sym!("mpv_get_property", MpvGetPropertyFn),
                         wait_event: sym!("mpv_wait_event", MpvWaitEventFn),
                         free: sym!("mpv_free", MpvFreeFn),
+                        free_node_contents: sym!("mpv_free_node_contents", MpvFreeNodeContentsFn),
                         set_wakeup_callback: sym!("mpv_set_wakeup_callback", MpvSetWakeupCallbackFn),
                         request_log_messages: sym!(
                             "mpv_request_log_messages",
@@ -257,14 +277,43 @@ impl MpvHandle {
 
     pub fn set_property(&self, name: &str, value: &str) {
         unsafe {
-            (self.api.set_property_string)(self.ctx, cstr(name).as_ptr(), cstr(value).as_ptr());
+            let rv = (self.api.set_property_string)(
+                self.ctx,
+                cstr(name).as_ptr(),
+                cstr(value).as_ptr(),
+            );
+            if rv < 0 {
+                crate::log::line(&format!("set_property {name}={value} failed ({rv})"));
+            }
         }
     }
 
     pub fn command(&self, cmd: &str) {
         unsafe {
-            (self.api.command_string)(self.ctx, cstr(cmd).as_ptr());
+            let rv = (self.api.command_string)(self.ctx, cstr(cmd).as_ptr());
+            if rv < 0 {
+                crate::log::line(&format!("command '{cmd}' failed ({rv})"));
+            }
         }
+    }
+
+    /// Pass arguments verbatim to libmpv without shell/command_string escaping.
+    pub fn command_args(&self, args: &[&str]) -> Result<(), String> {
+        let c_args: Vec<CString> = args
+            .iter()
+            .map(|a| CString::new(*a).map_err(|_| "argument contains NUL byte".to_string()))
+            .collect::<Result<_, _>>()?;
+        let mut ptrs: Vec<*const c_char> = c_args.iter().map(|s| s.as_ptr()).collect();
+        ptrs.push(std::ptr::null());
+        unsafe {
+            let rv = (self.api.command)(self.ctx, ptrs.as_ptr());
+            if rv < 0 {
+                let msg = format!("mpv_command({:?}) failed ({rv})", args);
+                crate::log::line(&msg);
+                return Err(msg);
+            }
+        }
+        Ok(())
     }
 
     pub fn get_string(&self, name: &str) -> Option<String> {
@@ -355,30 +404,30 @@ impl MpvHandle {
         }
     }
 
-    pub fn get_node(&self, name: &str) -> Option<*mut MpvNode> {
+    pub fn get_node(&self, name: &str) -> Option<MpvNode> {
         unsafe {
-            let mut node: *mut MpvNode = std::ptr::null_mut();
+            let mut node = std::mem::MaybeUninit::<MpvNode>::zeroed();
             let rv = (self.api.get_property)(
                 self.ctx,
                 cstr(name).as_ptr(),
                 MPV_FORMAT_NODE,
-                &mut node as *mut *mut MpvNode as *mut c_void,
+                node.as_mut_ptr() as *mut c_void,
             );
-            if rv < 0 || node.is_null() {
+            if rv < 0 {
                 None
             } else {
-                Some(node)
+                Some(node.assume_init())
             }
         }
     }
 
-    pub fn free_node(&self, node: *mut MpvNode) {
+    pub fn free_node(&self, mut node: MpvNode) {
         unsafe {
-            (self.api.free)(node as *mut c_void);
+            (self.api.free_node_contents)(&mut node);
         }
     }
 
-    pub fn node_list(node: &MpvNode) -> Option<&'static MpvNodeList> {
+    pub fn node_list(node: &MpvNode) -> Option<&MpvNodeList> {
         if node.format == MPV_FORMAT_NODE_ARRAY && unsafe { !node.u.list.is_null() } {
             unsafe { Some(&*node.u.list) }
         } else {
@@ -386,15 +435,18 @@ impl MpvHandle {
         }
     }
 
-    pub fn node_map(node: &MpvNode) -> Option<&'static MpvNodeMap> {
+    pub fn node_map(node: &MpvNode) -> Option<&MpvNodeMap> {
         if node.format == MPV_FORMAT_NODE_MAP && unsafe { !node.u.list.is_null() } {
-            unsafe { Some(&*(node.u.list as *const MpvNodeMap)) }
+            unsafe { Some(&*node.u.list) }
         } else {
             None
         }
     }
 
     pub fn node_string(node: &MpvNode) -> String {
+        if node.format != MPV_FORMAT_STRING {
+            return String::new();
+        }
         if unsafe { node.u.string.is_null() } {
             String::new()
         } else {
@@ -403,15 +455,27 @@ impl MpvHandle {
     }
 
     pub fn node_int64(node: &MpvNode) -> i64 {
-        unsafe { node.u.int64 }
+        match node.format {
+            MPV_FORMAT_INT64 => unsafe { node.u.int64 },
+            MPV_FORMAT_DOUBLE => unsafe { node.u.double as i64 },
+            _ => 0,
+        }
     }
 
     pub fn node_double(node: &MpvNode) -> f64 {
-        unsafe { node.u.double }
+        match node.format {
+            MPV_FORMAT_DOUBLE => unsafe { node.u.double },
+            MPV_FORMAT_INT64 => unsafe { node.u.int64 as f64 },
+            _ => 0.0,
+        }
     }
 
     pub fn node_flag(node: &MpvNode) -> c_int {
-        unsafe { node.u.flag }
+        if node.format == MPV_FORMAT_FLAG {
+            unsafe { node.u.flag }
+        } else {
+            0
+        }
     }
 }
 

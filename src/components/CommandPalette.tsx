@@ -47,9 +47,9 @@ export function CommandPalette() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-overlay pt-[16vh]" onPointerDown={() => setOpen(false)}>
+    <div className="anim-fade-in fixed inset-0 z-50 flex items-start justify-center bg-overlay pt-[15vh] backdrop-blur-sm" onPointerDown={() => setOpen(false)}>
       <div
-        className="anim-pop-in w-[min(620px,92vw)] overflow-hidden rounded-md2 border border-line bg-surface shadow-2xl"
+        className="anim-pop-in ui-modal w-[min(620px,92vw)] overflow-hidden rounded-2xl border border-line"
         onPointerDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 border-b border-line px-4 py-3">
@@ -88,8 +88,8 @@ export function CommandPalette() {
                 data-selected={i === selected}
                 onPointerEnter={() => setSelected(i)}
                 onClick={() => run(i)}
-                className={`flex w-full items-center gap-3 rounded-sm2 px-3 py-2 text-left transition-colors duration-fast ${
-                  i === selected ? 'bg-accent-dim text-accent' : 'text-muted hover:bg-white/12'
+                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-all duration-150 ${
+                  i === selected ? 'bg-accent-dim text-accent' : 'text-muted hover:bg-hover hover:text-ink'
                 }`}
               >
                 <NamedIcon name={a.icon} size={16} className="shrink-0" />

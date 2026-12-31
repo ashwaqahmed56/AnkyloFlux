@@ -1,5 +1,12 @@
 import { isDesktop } from '../engine';
 
+const isAndroid =
+  typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
+
+function useNativeDesktopPicker(): boolean {
+  return isDesktop && !isAndroid;
+}
+
 export type PickResult = { kind: 'files'; files: File[] } | { kind: 'paths'; paths: string[] };
 
 function ensureInput(accept: string, multiple: boolean, directory = false): HTMLInputElement {
@@ -73,13 +80,15 @@ function pickViaInput(accept: string, multiple: boolean, directory = false): Pro
 
 async function pickViaTauri(mode: 'files' | 'folder' | 'subs'): Promise<string[] | null> {
   const { invoke } = await import('@tauri-apps/api/core');
-  const command = mode === 'subs' ? 'mpv_open_sub_dialog' : 'mpv_open_dialog';
-  const paths = await invoke<string[] | null>(command, { mode });
+  const paths =
+    mode === 'subs'
+      ? await invoke<string[] | null>('mpv_open_sub_dialog')
+      : await invoke<string[] | null>('mpv_open_dialog', { mode });
   return Array.isArray(paths) && paths.length > 0 ? paths : null;
 }
 
 export async function pickFilesAsync(multiple = true): Promise<PickResult | null> {
-  if (isDesktop) {
+  if (useNativeDesktopPicker()) {
     const paths = await pickViaTauri('files');
     return paths ? { kind: 'paths', paths } : null;
   }
@@ -88,7 +97,7 @@ export async function pickFilesAsync(multiple = true): Promise<PickResult | null
 }
 
 export async function pickFolderAsync(): Promise<PickResult | null> {
-  if (isDesktop) {
+  if (useNativeDesktopPicker()) {
     const paths = await pickViaTauri('folder');
     return paths ? { kind: 'paths', paths } : null;
   }
@@ -97,7 +106,7 @@ export async function pickFolderAsync(): Promise<PickResult | null> {
 }
 
 export async function pickSubsAsync(): Promise<PickResult | null> {
-  if (isDesktop) {
+  if (useNativeDesktopPicker()) {
     const paths = await pickViaTauri('subs');
     return paths ? { kind: 'paths', paths } : null;
   }
