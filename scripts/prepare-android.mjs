@@ -84,22 +84,19 @@ if (fs.existsSync(androidMain)) {
     for (const perm of perms) {
       if (!manifest.includes(perm)) {
         manifest = manifest.replace(
-          '<application',
+          /<application\b/,
           `    <uses-permission android:name="${perm}" />\n    <application`,
         );
       }
     }
     if (!manifest.includes('android:usesCleartextTraffic=')) {
-      manifest = manifest.replace('<application', '<application android:usesCleartextTraffic="true"');
+      manifest = manifest.replace(/<application\b/, '<application android:usesCleartextTraffic="true"');
     }
     if (!manifest.includes('android:supportsPictureInPicture=')) {
-      manifest = manifest.replace(
-        '<activity',
-        '<activity android:supportsPictureInPicture="true" android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"',
-      );
+      manifest = manifest.replace(/<activity\b/, '<activity android:supportsPictureInPicture="true"');
     }
     fs.writeFileSync(manifestPath, manifest);
-    console.log('patched AndroidManifest.xml');
+    console.log('patched AndroidManifest.xml:\n' + manifest);
   }
 
   // 4. Patch app/build.gradle.kts versionCode / versionName / minSdk

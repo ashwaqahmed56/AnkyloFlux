@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, State};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use walkdir::WalkDir;
 
 static SUB_COUNTER: AtomicU64 = AtomicU64::new(1);
@@ -390,12 +391,14 @@ pub fn mpv_video_hide(video: State<'_, VideoWindow>) {
     video.hide();
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 const MEDIA_EXTS: &[&str] = &[
     "mp4", "mkv", "avi", "mov", "webm", "flv", "ts", "m2ts", "mts", "m4ts", "mpg", "mpeg", "m2v",
     "vob", "evo", "wmv", "asf", "rm", "rmvb", "3gp", "3g2", "ogv", "ogg", "divx", "xvid", "f4v",
     "mxf", "m4a", "mp3", "flac", "wav", "aac", "opus", "wma", "ape", "wv", "alac", "iso",
 ];
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn is_media(path: &std::path::Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
