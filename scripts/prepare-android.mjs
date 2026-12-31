@@ -5,6 +5,8 @@ import { execSync } from 'node:child_process';
 const root = process.cwd();
 const androidMain = path.join(root, 'src-tauri', 'gen', 'android', 'app', 'src', 'main');
 const jniDir = path.join(androidMain, 'jniLibs', 'arm64-v8a');
+const resDir = path.join(androidMain, 'res');
+const iconsSrc = path.join(root, 'src-tauri', 'icons', 'android');
 const manifestPath = path.join(androidMain, 'AndroidManifest.xml');
 const buildGradlePath = path.join(root, 'src-tauri', 'gen', 'android', 'app', 'build.gradle.kts');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
@@ -25,8 +27,31 @@ const buildInfo = {
 fs.writeFileSync(path.join(root, 'src', 'build_info.json'), JSON.stringify(buildInfo, null, 2) + '\n');
 console.log(`wrote src/build_info.json (v${version}, code ${versionCode}, ${sha})`);
 
-// 2. Fetch and extract arm64-v8a libmpv.so (+ native FFmpeg deps) from media-kit/libmpv-android-video-build
+function copyDirRecursive(src, dest) {
+  if (!fs.existsSync(src)) return 0;
+  fs.mkdirSync(dest, { recursive: true });
+  let count = 0;
+  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+    const s = path.join(src, entry.name);
+    const d = path.join(dest, entry.name);
+    if (entry.isDirectory()) {
+      count += copyDirRecursive(s, d);
+    } else {
+      fs.copyFileSync(s, d);
+      count++;
+    }
+  }
+  return count;
+}
+
 if (fs.existsSync(androidMain)) {
+  // 2. Restore Ankylo's real Android launcher icons (overwrite Tauri defaults)
+  if (fs.existsSync(iconsSrc)) {
+    const copied = copyDirRecursive(iconsSrc, resDir);
+    console.log(`copied ${copied} Ankylo icon asset(s) into res/`);
+  }
+
+  // 3. Stage arm64-v8a libmpv.so (+ native FFmpeg deps) from media-kit/libmpv-android-video-build
   fs.mkdirSync(jniDir, { recursive: true });
   const libmpvPath = path.join(jniDir, 'libmpv.so');
 
@@ -67,7 +92,7 @@ if (fs.existsSync(androidMain)) {
     console.log('libmpv.so already staged in jniLibs/arm64-v8a');
   }
 
-  // 3. Patch AndroidManifest.xml with required media, network, wake, service, and installer permissions
+  // 4. Patch AndroidManifest.xml with permissions, cleartext HTTP (IPTV), and PiP support
   if (fs.existsSync(manifestPath)) {
     let manifest = fs.readFileSync(manifestPath, 'utf8');
     const perms = [
@@ -96,10 +121,108 @@ if (fs.existsSync(androidMain)) {
       manifest = manifest.replace(/<activity\b/, '<activity android:supportsPictureInPicture="true"');
     }
     fs.writeFileSync(manifestPath, manifest);
-    console.log('patched AndroidManifest.xml:\n' + manifest);
+    console.log('patched AndroidManifest.xml');
   }
 
-  // 4. Patch app/build.gradle.kts versionCode / versionName / minSdk
+  // 5. Write custom MainActivity.kt with:
+  //    - System bar safe-area insets (never overlaps status bar, cutout, or gesture bar)
+  //    - Dark status/navigation bars
+  //    - Smart back button (delegates to JS hierarchy before exiting on double-back)
+  //    - WebView mixed-content + media autoplay tuning for IPTV streams
+  const kotlinDir = path.join(androidMain, 'java', 'dev', 'ankylo', 'player');
+  fs.mkdirSync(kotlinDir, { recursive: true });
+  const mainActivityPath = path.join(kotlinDir, 'MainActivity.kt');
+  const mainActivityKt = `package dev.ankylo.player
+
+import android.graphics.Color
+import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebSettings
+import android.webkit.WebView
+import androidx.activity.OnBackPressedCallback
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+
+class MainActivity : TauriActivity() {
+  private var configuredWebView = false
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+
+    // Keep system bars dark and prevent content from overlapping status/navigation bars.
+    val darkBar = Color.parseColor("#0a0c10")
+    window.statusBarColor = darkBar
+    window.navigationBarColor = darkBar
+    WindowCompat.setDecorFitsSystemWindows(window, true)
+    WindowInsetsControllerCompat(window, window.decorView).apply {
+      isAppearanceLightStatusBars = false
+      isAppearanceLightNavigationBars = false
+    }
+
+    val content = findViewById<ViewGroup>(android.R.id.content)
+    content.setBackgroundColor(darkBar)
+    ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
+      val bars = insets.getInsets(
+        WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+      )
+      view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+      WindowInsetsCompat.CONSUMED
+    }
+
+    onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+      override fun handleOnBackPressed() {
+        val wv = findWebView(content)
+        if (wv == null) {
+          finish()
+          return
+        }
+        wv.evaluateJavascript("(function(){try{return window.__ankyloHandleBack ? Boolean(window.__ankyloHandleBack()) : false;}catch(e){return false;}})()") { result ->
+          runOnUiThread {
+            if (result != "true") {
+              finish()
+            }
+          }
+        }
+      }
+    })
+  }
+
+  override fun onResume() {
+    super.onResume()
+    if (!configuredWebView) {
+      val content = findViewById<ViewGroup>(android.R.id.content)
+      val wv = findWebView(content)
+      if (wv != null) {
+        configuredWebView = true
+        wv.settings.apply {
+          mediaPlaybackRequiresUserGesture = false
+          mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+          domStorageEnabled = true
+        }
+      }
+    }
+  }
+
+  private fun findWebView(view: View?): WebView? {
+    if (view == null) return null
+    if (view is WebView) return view
+    if (view is ViewGroup) {
+      for (i in 0 until view.childCount) {
+        val found = findWebView(view.getChildAt(i))
+        if (found != null) return found
+      }
+    }
+    return null
+  }
+}
+`;
+  fs.writeFileSync(mainActivityPath, mainActivityKt);
+  console.log('wrote custom MainActivity.kt (system-bar insets, dark bars, smart back button, IPTV WebView settings)');
+
+  // 6. Patch app/build.gradle.kts versionCode / versionName / minSdk
   if (fs.existsSync(buildGradlePath)) {
     let gradle = fs.readFileSync(buildGradlePath, 'utf8');
     if (gradle.includes('versionCode =')) {

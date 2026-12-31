@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { isDesktop } from '../engine';
+import { isTauriApp } from '../engine';
 import { useToastStore } from './toastStore';
 
 export interface UpdateInfo {
@@ -56,7 +56,7 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
   error: null,
 
   check: async (silent = false) => {
-    if (!isDesktop || get().checking || get().installing) return;
+    if (!isTauriApp || get().checking || get().installing) return;
     set({ checking: true, error: null, statusText: null });
     try {
       const info = await invoke<UpdateInfo>('check_for_update');
@@ -82,7 +82,7 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
 
   install: async () => {
     const info = get().info;
-    if (!isDesktop || !info || !info.available || get().installing) return;
+    if (!isTauriApp || !info || !info.available || get().installing) return;
 
     if (!listenerBound) {
       listenerBound = true;

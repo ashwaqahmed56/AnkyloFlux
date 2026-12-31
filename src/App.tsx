@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { bindEngine } from './state/host';
 import { usePlayerStore } from './state/playerStore';
 import { useSettingsStore } from './state/settingsStore';
-import { engine, isDesktop } from './engine';
+import { engine, isDesktop, isTauriApp } from './engine';
 import { useKeyboard } from './hooks/useKeyboard';
 import { useIdleHide } from './hooks/useIdleHide';
 import { useDragDrop } from './hooks/useDragDrop';
@@ -140,7 +140,7 @@ export default function App() {
     const st = useSettingsStore.getState();
     engine.setSpeed(st.defaultSpeed);
     s.applySubStyle();
-    if (isDesktop) {
+    if (isTauriApp) {
       const t = window.setTimeout(() => void useUpdaterStore.getState().check(true), 3000);
       return () => window.clearTimeout(t);
     }

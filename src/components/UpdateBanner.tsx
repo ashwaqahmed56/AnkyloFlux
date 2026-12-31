@@ -17,7 +17,10 @@ export function UpdateBanner() {
   if (!info || !info.available || (dismissed && !installing)) return null;
 
   return (
-    <div className="anim-pop-in ui-glass-strong fixed bottom-4 right-4 z-[65] w-[min(360px,92vw)] rounded-2xl border border-accent-border p-3.5">
+    <div
+      style={{ bottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
+      className="anim-pop-in ui-glass-strong fixed right-4 z-[65] w-[min(360px,calc(100vw-2rem))] rounded-2xl border border-accent-border p-3.5"
+    >
       <div className="flex items-start gap-3">
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-dim text-accent">
           <NamedIcon name="download" size={17} />

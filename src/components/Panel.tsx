@@ -19,8 +19,12 @@ export function Panel({
   return (
     <aside
       data-side-panel={name}
-      className="anim-slide-left ui-glass-strong absolute bottom-3 right-3 top-14 z-30 flex flex-col overflow-hidden rounded-2xl border border-line"
-      style={{ width }}
+      className="anim-slide-left ui-glass-strong absolute right-3 z-30 flex flex-col overflow-hidden rounded-2xl border border-line max-w-[calc(100vw-1.5rem)]"
+      style={{
+        width,
+        top: 'calc(3.5rem + env(safe-area-inset-top))',
+        bottom: 'calc(0.75rem + env(safe-area-inset-bottom))',
+      }}
     >
       <header className="flex items-center justify-between border-b border-line px-4 py-3">
         <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">

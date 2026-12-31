@@ -263,17 +263,19 @@ export function PlayerSurface() {
       ) : null}
 
       {hasMedia && !playing && !buffering ? (
-        <button
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation();
-            usePlayerStore.getState().togglePlay();
-          }}
-          aria-label="Play"
-          className="anim-pop-in ui-glass-strong absolute left-1/2 top-1/2 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-line-strong text-ink transition-transform duration-200 hover:scale-110 active:scale-95"
-        >
-          <NamedIcon name="play" size={28} className="translate-x-[1px] text-accent" />
-        </button>
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+          <button
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              usePlayerStore.getState().togglePlay();
+            }}
+            aria-label="Play"
+            className="pointer-events-auto anim-pop-in ui-glass-strong flex h-16 w-16 items-center justify-center rounded-full border border-line-strong text-ink transition-transform duration-200 hover:scale-110 active:scale-95"
+          >
+            <NamedIcon name="play" size={28} className="translate-x-[1px] text-accent" />
+          </button>
+        </div>
       ) : null}
 
       <DoubleTapOverlay notice={seekFeedback} />

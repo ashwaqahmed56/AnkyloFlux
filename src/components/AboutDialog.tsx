@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { usePlayerStore } from '../state/playerStore';
-import { isDesktop } from '../engine';
+import { isDesktop, isTauriApp } from '../engine';
 import { NamedIcon } from '../icons';
 import { openExternal } from '../utils/openExternal';
 import { useToastStore } from '../state/toastStore';
@@ -202,7 +202,7 @@ export function AboutDialog() {
             ) : null}
           </div>
           <div className="flex items-center gap-2">
-            {isDesktop ? (
+            {isTauriApp ? (
               updateInfo?.available ? (
                 <button
                   onClick={() => {

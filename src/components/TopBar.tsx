@@ -1,5 +1,5 @@
 import { usePlayerStore } from '../state/playerStore';
-import { isDesktop } from '../engine';
+import { isAndroid, isDesktop } from '../engine';
 import { NamedIcon } from '../icons';
 import { browseAndOpen } from '../state/openFile';
 
@@ -17,7 +17,8 @@ export function TopBar() {
   return (
     <header
       id="ankylo-topbar"
-      className={`absolute inset-x-0 top-0 z-30 flex items-center gap-2.5 px-4 py-2.5 transition-all duration-300 ease-out ${
+      style={{ paddingTop: 'max(0.625rem, env(safe-area-inset-top))' }}
+      className={`absolute inset-x-0 top-0 z-30 flex items-center gap-2.5 px-4 pb-2.5 transition-all duration-300 ease-out ${
         hasMedia
           ? 'on-media bg-gradient-to-b from-black/80 via-black/40 to-transparent'
           : 'bg-transparent'
@@ -44,7 +45,7 @@ export function TopBar() {
       <div className="flex-1" />
 
       <span className="mono-time hidden rounded-full border border-line bg-subtle px-2.5 py-0.5 text-[9px] uppercase tracking-[0.16em] text-faint md:inline-flex">
-        {isDesktop ? 'libmpv · ffmpeg' : 'browser engine'}
+        {isDesktop ? 'libmpv · ffmpeg' : isAndroid ? 'ankylo mobile' : 'browser engine'}
       </span>
 
       {isStream && isDesktop ? (

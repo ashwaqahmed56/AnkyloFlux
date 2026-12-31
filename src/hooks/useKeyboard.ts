@@ -1,9 +1,50 @@
 import { useEffect } from 'react';
 import { usePlayerStore } from '../state/playerStore';
+import { useToastStore } from '../state/toastStore';
 import { getActions, keyEventToString } from '../state/actions';
+
+declare global {
+  interface Window {
+    __ankyloHandleBack?: () => boolean;
+  }
+}
+
+let lastBackAt = 0;
+
+/**
+ * Handles back navigation for both Escape key and Android system back gesture.
+ * Returns true if the app consumed the back action (so Android stays open).
+ */
+function handleBackNavigation(): boolean {
+  const s = usePlayerStore.getState();
+  if (s.paletteOpen) { s.setPaletteOpen(false); return true; }
+  if (s.settingsOpen) { s.setSettingsOpen(false); return true; }
+  if (s.aboutOpen) { s.setAboutOpen(false); return true; }
+  if (s.urlOpen) { s.setUrlOpen(false); return true; }
+  if (s.contextMenu) { s.closeContextMenu(); return true; }
+  if (s.menu) { s.setMenu(null); return true; }
+  if (s.adjustmentsOpen) { s.setAdjustmentsOpen(false); return true; }
+  if (s.infoOpen) { s.setInfoOpen(false); return true; }
+  if (s.playlistOpen) { s.setPlaylistOpen(false); return true; }
+  if (document.fullscreenElement) { s.toggleFullscreen(); return true; }
+  if (s.mini) { s.toggleMini(); return true; }
+  if (s.hasMedia) { s.closeMedia(); return true; }
+
+  // Require a double-back press within 2s on the home screen before exiting.
+  const now = Date.now();
+  if (now - lastBackAt < 2000) {
+    lastBackAt = 0;
+    return false;
+  }
+  lastBackAt = now;
+  useToastStore.getState().push('Press back again to exit', 'info');
+  return true;
+}
 
 export function useKeyboard(): void {
   useEffect(() => {
+    window.__ankyloHandleBack = handleBackNavigation;
+
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const typing =
@@ -20,17 +61,10 @@ export function useKeyboard(): void {
       }
 
       if (e.key === 'Escape') {
-        if (s.paletteOpen) { s.setPaletteOpen(false); e.preventDefault(); return; }
-        if (s.settingsOpen) { s.setSettingsOpen(false); e.preventDefault(); return; }
-        if (s.aboutOpen) { s.setAboutOpen(false); e.preventDefault(); return; }
-        if (s.urlOpen) { s.setUrlOpen(false); e.preventDefault(); return; }
-        if (s.contextMenu) { s.closeContextMenu(); e.preventDefault(); return; }
-        if (s.menu) { s.setMenu(null); e.preventDefault(); return; }
-        if (s.adjustmentsOpen) { s.setAdjustmentsOpen(false); e.preventDefault(); return; }
-        if (s.infoOpen) { s.setInfoOpen(false); e.preventDefault(); return; }
-        if (s.playlistOpen) { s.setPlaylistOpen(false); e.preventDefault(); return; }
-        if (document.fullscreenElement) { s.toggleFullscreen(); e.preventDefault(); return; }
-        if (s.mini) { s.toggleMini(); e.preventDefault(); return; }
+        if (handleBackNavigation()) {
+          e.preventDefault();
+        }
+        return;
       }
 
       const combo = keyEventToString(e);
@@ -43,7 +77,16 @@ export function useKeyboard(): void {
       }
     };
 
+    const onBackEvent = () => {
+      handleBackNavigation();
+    };
+
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('ankylo-back', onBackEvent);
+    return () => {
+      delete window.__ankyloHandleBack;
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('ankylo-back', onBackEvent);
+    };
   }, []);
 }

@@ -22,14 +22,15 @@ export function ControlsBar() {
   return (
     <div
       id="ankylo-controls"
-      className={`absolute inset-x-0 bottom-0 z-30 select-none bg-gradient-to-t from-black/85 via-black/35 to-transparent px-3 pb-3 pt-10 transition-all duration-300 ease-out ${
+      style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
+      className={`absolute inset-x-0 bottom-0 z-30 select-none bg-gradient-to-t from-black/85 via-black/35 to-transparent px-3 pt-10 transition-all duration-300 ease-out ${
         visible ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-2.5 opacity-0'
       } ${hasMedia ? '' : 'hidden'}`}
     >
       {hasMedia ? (
-        <div className="on-media ui-glass mx-auto max-w-[1440px] rounded-2xl border border-line px-3.5 pb-2 pt-1.5">
+        <div className="on-media ui-glass mx-auto max-w-[1440px] rounded-2xl border border-line px-3 pb-2 pt-1.5 sm:px-3.5">
           <SeekBar />
-          <div className="mt-1 flex items-center gap-0.5">
+          <div className="mt-1 flex items-center gap-0.5 overflow-x-auto no-select">
             <Btn
               icon={playing ? 'pause' : 'play'}
               label={playing ? 'Pause (Space)' : 'Play (Space)'}
@@ -149,7 +150,7 @@ function Btn({
       onClick={onClick}
       title={label}
       aria-label={label}
-      className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition-all duration-150 ease-out active:scale-90 ${
+      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-all duration-150 ease-out active:scale-90 ${
         prominent
           ? 'bg-accent text-accent-ink shadow-md hover:brightness-110'
           : active
