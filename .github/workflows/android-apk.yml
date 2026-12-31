@@ -67,7 +67,7 @@ jobs:
         run: node scripts/prepare-android.mjs
 
       - name: Build arm64-v8a APK
-        run: npx tauri android build --apk --target aarch64 --ci
+        run: npx tauri android build --apk --target aarch64 --ci --config '{"bundle":{"resources":[]}}'
 
       - name: Sign APK with persistent keystore & verify SHA-256
         env:
