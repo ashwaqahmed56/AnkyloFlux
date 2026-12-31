@@ -120,9 +120,38 @@ if (fs.existsSync(androidMain)) {
     if (!manifest.includes('android:supportsPictureInPicture=')) {
       manifest = manifest.replace(/<activity\b/, '<activity android:supportsPictureInPicture="true"');
     }
+    if (!manifest.includes('androidx.core.content.FileProvider')) {
+      const providerXml = `
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="\${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+    </application>`;
+      manifest = manifest.replace('</application>', providerXml);
+    }
     fs.writeFileSync(manifestPath, manifest);
     console.log('patched AndroidManifest.xml');
   }
+
+  // 4b. Write FileProvider paths XML for in-app APK updates
+  const xmlDir = path.join(resDir, 'xml');
+  fs.mkdirSync(xmlDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(xmlDir, 'file_paths.xml'),
+    `<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path name="apk_cache" path="." />
+    <files-path name="apk_files" path="." />
+    <external-files-path name="apk_ext_files" path="." />
+</paths>
+`,
+  );
+  console.log('wrote res/xml/file_paths.xml');
 
   // 5. Write custom MainActivity.kt with:
   //    - System bar safe-area insets (never overlaps status bar, cutout, or gesture bar)
@@ -134,20 +163,66 @@ if (fs.existsSync(androidMain)) {
   const mainActivityPath = path.join(kotlinDir, 'MainActivity.kt');
   const mainActivityKt = `package dev.ankylo.player
 
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.JavascriptInterface
 import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
+import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import java.io.File
 
 class MainActivity : TauriActivity() {
   private var configuredWebView = false
+
+  inner class AnkyloAndroidBridge {
+    @JavascriptInterface
+    fun installApk(rawPath: String): Boolean {
+      return try {
+        val candidate = File(rawPath)
+        val apkFile = when {
+          candidate.exists() -> candidate
+          File(cacheDir, "update/" + candidate.name).exists() -> File(cacheDir, "update/" + candidate.name)
+          File(filesDir, "updates/" + candidate.name).exists() -> File(filesDir, "updates/" + candidate.name)
+          else -> return false
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+          val settingsIntent = Intent(
+            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:$packageName")
+          ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          runOnUiThread { startActivity(settingsIntent) }
+          return false
+        }
+
+        val apkUri = FileProvider.getUriForFile(
+          this@MainActivity,
+          "$packageName.fileprovider",
+          apkFile
+        )
+        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+          setDataAndType(apkUri, "application/vnd.android.package-archive")
+          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runOnUiThread { startActivity(installIntent) }
+        true
+      } catch (e: Exception) {
+        android.util.Log.e("Ankylo", "installApk failed", e)
+        false
+      }
+    }
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -197,6 +272,7 @@ class MainActivity : TauriActivity() {
       val wv = findWebView(content)
       if (wv != null) {
         configuredWebView = true
+        wv.addJavascriptInterface(AnkyloAndroidBridge(), "AnkyloAndroid")
         wv.settings.apply {
           mediaPlaybackRequiresUserGesture = false
           mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW

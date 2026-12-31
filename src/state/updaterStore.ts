@@ -4,6 +4,14 @@ import { listen } from '@tauri-apps/api/event';
 import { isTauriApp } from '../engine';
 import { useToastStore } from './toastStore';
 
+declare global {
+  interface Window {
+    AnkyloAndroid?: {
+      installApk: (path: string) => boolean;
+    };
+  }
+}
+
 export interface UpdateInfo {
   available: boolean;
   platform: 'windows' | 'android' | 'desktop';
@@ -31,6 +39,7 @@ interface UpdaterState {
   checking: boolean;
   installing: boolean;
   dismissed: boolean;
+  downloadedPath: string | null;
   info: UpdateInfo | null;
   percent: number;
   received: number;
@@ -39,6 +48,7 @@ interface UpdaterState {
   error: string | null;
   check: (silent?: boolean) => Promise<void>;
   install: () => Promise<void>;
+  triggerInstall: () => void;
   dismiss: () => void;
 }
 
@@ -48,6 +58,7 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
   checking: false,
   installing: false,
   dismissed: false,
+  downloadedPath: null,
   info: null,
   percent: 0,
   received: 0,
@@ -95,22 +106,42 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
           statusText:
             p.phase === 'installing'
               ? info.platform === 'android'
-                ? 'APK downloaded — ready to install'
+                ? 'APK downloaded — tap Install now'
                 : 'Restarting to finish update…'
               : `Downloading v${info.latestVersion}…`,
         });
       });
     }
 
-    set({ installing: true, dismissed: false, percent: 0, received: 0, total: 0, error: null });
+    set({
+      installing: true,
+      dismissed: false,
+      downloadedPath: null,
+      percent: 0,
+      received: 0,
+      total: 0,
+      error: null,
+    });
     try {
-      await invoke<string>('install_update', {
+      const path = await invoke<string>('install_update', {
         url: info.downloadUrl,
         assetName: info.assetName,
         sha256: info.sha256,
       });
+
       if (info.platform === 'android') {
-        useToastStore.getState().push('APK downloaded — open installer to finish', 'check');
+        set({
+          installing: false,
+          downloadedPath: path,
+          percent: 100,
+          statusText: 'APK downloaded — tap Install now',
+        });
+        const launched = window.AnkyloAndroid?.installApk(path) ?? false;
+        if (!launched) {
+          useToastStore
+            .getState()
+            .push('Allow "Install unknown apps" for Ankylo, then tap Install now', 'download');
+        }
       } else {
         useToastStore.getState().push('Restarting to install update…', 'check');
       }
@@ -118,6 +149,17 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
       const msg = typeof e === 'string' ? e : String(e);
       set({ installing: false, error: msg, statusText: null });
       useToastStore.getState().push(`Update failed: ${msg}`, 'close');
+    }
+  },
+
+  triggerInstall: () => {
+    const path = get().downloadedPath;
+    if (!path) return;
+    const launched = window.AnkyloAndroid?.installApk(path) ?? false;
+    if (!launched) {
+      useToastStore
+        .getState()
+        .push('Allow "Install unknown apps" for Ankylo, then tap Install now', 'download');
     }
   },
 

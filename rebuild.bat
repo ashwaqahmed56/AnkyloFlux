@@ -7,10 +7,10 @@ echo ========================================================
 echo.
 powershell -ExecutionPolicy Bypass -File scripts\build-all.ps1 -SkipSidecars
 if %ERRORLEVEL% EQU 0 (
-    copy /y build\Ankylo.exe "%USERPROFILE%\Desktop\Ankylo.exe" >nul
+    copy /y build\Ankylo.exe "dist\Ankylo.exe" >nul
     echo.
     echo ========================================================
-    echo SUCCESS: Fresh Ankylo.exe built and copied to your Desktop!
+    echo SUCCESS: Fresh Ankylo.exe built and placed in dist\
     echo ========================================================
 ) else (
     echo.

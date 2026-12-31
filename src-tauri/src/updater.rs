@@ -3,7 +3,7 @@ use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 pub const UPDATE_EVENT: &str = "update-progress";
 
@@ -101,19 +101,22 @@ fn manifest_url() -> String {
     }
 }
 
-fn update_dir() -> PathBuf {
+fn update_dir(app: &AppHandle) -> PathBuf {
     #[cfg(windows)]
     {
+        let _ = app;
         if let Ok(local) = std::env::var("LOCALAPPDATA") {
             return PathBuf::from(local).join("Ankylo").join("update");
         }
     }
     #[cfg(target_os = "android")]
     {
-        if let Ok(home) = std::env::var("HOME") {
-            return PathBuf::from(home).join("updates");
+        if let Ok(cache) = app.path().app_cache_dir() {
+            return cache.join("update");
         }
     }
+    #[cfg(all(not(windows), not(target_os = "android")))]
+    let _ = app;
     std::env::temp_dir().join("Ankylo").join("update")
 }
 
@@ -184,7 +187,7 @@ pub async fn install_update(
     let app2 = app.clone();
     let expected_sha = sha256.trim().to_ascii_lowercase();
     let dest_path = tokio::task::spawn_blocking(move || -> Result<PathBuf, String> {
-        let dir = update_dir();
+        let dir = update_dir(&app2);
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let safe_name: String = asset_name
             .chars()
